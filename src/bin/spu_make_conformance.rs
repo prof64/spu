@@ -5,7 +5,12 @@
 //! `cargo run --bin spu-make-conformance`.
 use anyhow::{Context, Result, ensure};
 use serde_json::json;
-use spu::{binary, picture::picture_named, play::Player, sprite::*};
+use spu::{
+    binary,
+    picture::{Frame, picture_named},
+    play::Player,
+    sprite::*,
+};
 use std::path::Path;
 
 /// An asymmetric 5×6 mark, so turns and mirrors are unmistakable. Each digit
@@ -74,7 +79,12 @@ fn sprite(parts: &[(&str, &str, Option<u16>)], art: &[Art], animations: Vec<Anim
 
 /// An animation with motion for the one view.
 fn animation(id: &str, name: &str, length: u32, r#loop: Option<Loop>, tracks: Vec<Track>) -> Animation {
-    Animation { id: id.into(), name: name.into(), views: vec![Some(Motion { length, r#loop, tracks })] }
+    Animation { id: id.into(), name: name.into(), views: vec![Some(Motion { length, r#loop, tracks, cues: Vec::new() })] }
+}
+/// `a` with cues, as (tick, name), on its one motion.
+fn cued(mut a: Animation, cues: &[(u32, &str)]) -> Animation {
+    a.views[0].as_mut().unwrap().cues = cues.iter().map(|&(tick, name)| Cue { tick, name: name.into() }).collect();
+    a
 }
 /// A loop that repeats ticks `from` up to but not including `to`.
 fn repeats(from: u32, to: u32) -> Option<Loop> {
@@ -118,26 +128,44 @@ struct Valid {
     playing: Vec<Playing>,
 }
 
-/// Animations requested in one view as (tick, animation), each before its
-/// tick is drawn, and how many ticks to follow.
+/// One way of playing a sprite in one view: the requests and cuts made, as
+/// (tick, animation, whether it is a cut), each while its tick shows; how
+/// many ticks to follow; and whether to keep each tick's picture.
 struct Playing {
     about: &'static str,
     view: &'static str,
-    requests: Vec<(u32, &'static str)>,
+    requests: Vec<(u32, &'static str, bool)>,
     ticks: u32,
+    pictures: bool,
+}
+fn ask(tick: u32, animation: &'static str) -> (u32, &'static str, bool) {
+    (tick, animation, false)
+}
+fn cut(tick: u32, animation: &'static str) -> (u32, &'static str, bool) {
+    (tick, animation, true)
 }
 
-/// What a view shows each tick, as (animation, tick), while the requests
-/// come in.
-fn play(s: &Sprite, p: &Playing) -> Result<Vec<(String, u32)>> {
+/// One tick of play: the animation and the tick of it that show, the cues
+/// reached there, and the picture.
+struct Shown {
+    animation: String,
+    tick: u32,
+    cues: Vec<String>,
+    picture: Frame,
+}
+
+/// What a view shows each tick while the requests and cuts come in.
+fn play(s: &Sprite, p: &Playing) -> Result<Vec<Shown>> {
     let mut player = Player::new(s.view(p.view).context("No such view")?);
     let mut shown = Vec::new();
     for t in 0..p.ticks {
-        for &(_, id) in p.requests.iter().filter(|r| r.0 == t) {
-            player.request(s, s.animation(id).context("No such animation")?);
+        let (animation, tick, picture) = (s.animations[player.current].id.clone(), player.tick, player.picture(s, &[]));
+        for &(_, id, is_cut) in p.requests.iter().filter(|r| r.0 == t) {
+            let a = s.animation(id).context("No such animation")?;
+            if is_cut { player.cut(a) } else { player.request(a) }
         }
-        shown.push((s.animations[player.current].id.clone(), player.tick));
-        player.advance(s);
+        let cues = player.advance(s).into_iter().map(String::from).collect();
+        shown.push(Shown { animation, tick, cues, picture });
     }
     Ok(shown)
 }
@@ -254,41 +282,50 @@ fn valid() -> Vec<Valid> {
     let still_mark = || vec![mark(&[])];
     let animations = vec![
         animation("idle", "Idle", 4, repeats(0, 4), still_mark()),
-        animation("attack", "Attack", 3, None, still_mark()),
-        animation("sleep", "Sleep", 7, repeats(2, 5), still_mark()),
-        animation("faint", "Faint", 3, repeats(2, 3), still_mark()),
+        cued(animation("attack", "Attack", 3, None, still_mark()), &[(1, "strike"), (1, "shake")]),
+        cued(animation("sleep", "Sleep", 7, repeats(2, 5), still_mark()), &[(3, "breath")]),
+        cued(animation("faint", "Faint", 3, repeats(2, 3), still_mark()), &[(1, "down")]),
     ];
+    let script = |about, requests, ticks| Playing { about, view: "front", requests, ticks, pictures: false };
     cases.push(Valid {
         name: "playing-animations",
-        about: "Four animations to be played: idle loops end to end and is the base; attack has no loop; sleep has a way in (ticks 0 and 1), a loop (2 to 4) and a way out (5 and 6); faint collapses (ticks 0 and 1) and then loops on its last tick, so it has no way out.",
+        about: "Four animations to be played: idle loops end to end and is the base; attack has no loop, and two cues on tick 1; sleep has a way in (ticks 0 and 1), a loop (2 to 4) with a cue on tick 3, and a way out (5 and 6); faint collapses (ticks 0 and 1, with a cue on 1) and then loops on its last tick, so it has no way out.",
         sprite: sprite(&[("body", "Body", None)], &[MARK_ART], animations),
         frames: Vec::new(),
         playing: vec![
-            Playing {
-                about: "From the base, a requested animation starts at once, at its tick 0. Attack has no loop: it plays once and ends, and with nothing waiting the base starts again at its tick 0.",
-                view: "front",
-                requests: vec![(2, "attack")],
-                ticks: 10,
-            },
-            Playing {
-                about: "Sleep repeats its loop until it is let go. A request lets it go: it finishes the lap it is on and plays its way out, and then the animation asked for starts.",
-                view: "front",
-                requests: vec![(0, "sleep"), (6, "attack")],
-                ticks: 15,
-            },
-            Playing {
-                about: "Let go on its way in, sleep still plays one lap and then its way out. The latest request wins: faint takes the place of attack, and holds on its last tick.",
-                view: "front",
-                requests: vec![(0, "sleep"), (1, "attack"), (3, "faint")],
-                ticks: 12,
-            },
-            Playing {
-                about: "Faint's loop runs to its end, so it has no way out: let go, it ends when its lap does. Asked for, the base starts at its tick 0.",
-                view: "front",
-                requests: vec![(0, "faint"), (4, "idle")],
-                ticks: 8,
-            },
+            script("From the base, a requested animation starts at the next tick, at its tick 0. Attack has no loop: it plays once and ends, and with nothing waiting the base starts again at its tick 0. Attack's two cues are reached together.", vec![ask(1, "attack")], 10),
+            script("Sleep repeats its loop until it is let go, reaching its cue on every lap. A request lets it go: it finishes the lap it is on and plays its way out, and then the animation asked for starts.", vec![ask(0, "sleep"), ask(6, "attack")], 15),
+            script("Let go on its way in, sleep still plays one lap and then its way out. The latest request wins: faint takes the place of attack, and holds on its last tick.", vec![ask(0, "sleep"), ask(2, "attack"), ask(4, "faint")], 13),
+            script("Faint's loop runs to its end, so it has no way out: let go, it ends when its lap does. Asked for, the base starts at its tick 0.", vec![ask(0, "faint"), ask(5, "idle")], 9),
+            script("A cut starts its animation at the next tick, whatever plays.", vec![ask(0, "sleep"), cut(3, "attack")], 8),
         ],
+    });
+
+    // The body moves and changes drawing and opacity; the fin turns from 270
+    // degrees to 0; the spark shows only in the attack.
+    let (body, fin, spark) = (0, 1, 2);
+    let idle = vec![
+        track(body, &[(0, Some(0))], &[(X, &held(&[(0, -8.0)])), (Y, &held(&[(0, -6.0)]))]),
+        track(fin, &[(0, Some(0))], &[(X, &held(&[(0, 3.0)])), (Y, &held(&[(0, -4.0)])), (ROTATION, &held(&[(0, 270.0)]))]),
+    ];
+    let attack = vec![
+        track(body, &[(0, Some(1))], &[(X, &held(&[(0, 0.0)])), (Y, &held(&[(0, -6.0)])), (OPACITY, &held(&[(0, 0.5)]))]),
+        track(fin, &[(0, Some(0))], &[(X, &held(&[(0, 3.0)])), (Y, &held(&[(0, -4.0)])), (ROTATION, &held(&[(0, 0.0)]))]),
+        track(spark, &[(0, Some(1))], &[(X, &held(&[(0, -4.0)])), (Y, &held(&[(0, 6.0)]))]),
+    ];
+    let animations = vec![animation("idle", "Idle", 4, repeats(0, 4), idle), animation("attack", "Attack", 6, None, attack)];
+    cases.push(Valid {
+        name: "settling",
+        about: "At a switch the parts settle into the new animation over its first four ticks: each part moves a quarter of the way more each tick, from where it was drawn before the switch to where the new animation puts it, and turns the shorter way. The body's drawing and opacity change at once; the spark, not drawn before the switch, starts where the attack puts it.",
+        sprite: sprite(&[("body", "Body", None), ("fin", "Fin", None), ("spark", "Spark", None)], &[MARK_ART, ("block", "Block", &["222", "232", "222"], 0.0, 0.0)], animations),
+        frames: Vec::new(),
+        playing: vec![Playing {
+            about: "Attack is requested on tick 1 and starts on tick 2, settling until tick 5; when it ends, idle settles back from where the attack left the parts. Each tick has its picture.",
+            view: "front",
+            requests: vec![ask(1, "attack")],
+            ticks: 13,
+            pictures: true,
+        }],
     });
 
     // The eyes are a part of their own, joined to the body. A look swaps their
@@ -365,7 +402,7 @@ fn valid() -> Vec<Valid> {
     s.views.push(back);
     let place = s.drawings[0].places[0];
     s.drawings[0].places.push(place);
-    s.animations[0].views.push(Some(Motion { length: 3, r#loop: repeats(0, 3), tracks: vec![mark(&[(X, &held(&[(0, 0.0), (1, 2.0), (2, 4.0)]))])] }));
+    s.animations[0].views.push(Some(Motion { length: 3, r#loop: repeats(0, 3), tracks: vec![mark(&[(X, &held(&[(0, 0.0), (1, 2.0), (2, 4.0)]))])], cues: Vec::new() }));
     s.animations.push(Animation { id: "front-only".into(), name: "Front only".into(), views: vec![s.animations[0].views[0].clone(), None] });
     cases.push(Valid {
         name: "two-views",
@@ -373,8 +410,8 @@ fn valid() -> Vec<Valid> {
         sprite: s,
         frames: vec![("front", "main", 0.0, vec![]), ("back", "main", 0.0, vec![]), ("back", "main", 1.0, vec![]), ("back", "main", 2.0, vec![]), ("back", "front-only", 0.0, vec![])],
         playing: vec![
-            Playing { about: "From the front, 'main' is 1 tick long and loops on it.", view: "front", requests: Vec::new(), ticks: 3 },
-            Playing { about: "From the back, 'main' loops every 3 ticks.", view: "back", requests: Vec::new(), ticks: 7 },
+            Playing { about: "From the front, 'main' is 1 tick long and loops on it.", view: "front", requests: Vec::new(), ticks: 3, pictures: false },
+            Playing { about: "From the back, 'main' loops every 3 ticks.", view: "back", requests: Vec::new(), ticks: 7, pictures: false },
         ],
     });
 
@@ -494,6 +531,18 @@ fn invalid() -> Vec<(&'static str, &'static str, Vec<u8>)> {
         ),
         ("loop-with-no-end", "A motion's loop ends at tick 0, which means it has none, yet it starts at tick 1.", with(&|s| motion(s).r#loop = repeats(1, 0))),
         ("base-without-a-loop", "The first animation is the sprite's base, and its motion has no loop.", with(&|s| motion(s).r#loop = None)),
+        ("cue-past-the-end", "A cue names a tick past the motion's last.", with(&|s| motion(s).cues = vec![Cue { tick: 1, name: "strike".into() }])),
+        (
+            "cues-out-of-order",
+            "Cues are not in tick order.",
+            with(&|s| {
+                motion(s).length = 3;
+                motion(s).r#loop = repeats(0, 3);
+                motion(s).cues = vec![Cue { tick: 2, name: "release".into() }, Cue { tick: 1, name: "strike".into() }];
+            }),
+        ),
+        ("same-cue-twice", "One tick has the same cue twice.", with(&|s| motion(s).cues = vec![Cue { tick: 0, name: "strike".into() }; 2])),
+        ("cue-without-a-name", "A cue's name is empty.", with(&|s| motion(s).cues = vec![Cue { tick: 0, name: String::new() }])),
         ("empty-canvas", "The canvas has no width.", with(&|s| s.views[0].width = 0)),
         ("duplicate-part-id", "Two parts share an id.", with(&|s| s.parts.push(s.parts[0].clone()))),
         ("empty-id", "An id is empty.", with(&|s| s.views[0].id.clear())),
@@ -536,13 +585,14 @@ fn invalid() -> Vec<(&'static str, &'static str, Vec<u8>)> {
         ("two-keys-one-tick", "Two keys share a tick.", with(&|s| motion(s).tracks[0].numbers[X] = vec![key(2, 1.0), key(2, 0.0)])),
         ("number-not-finite", "An animated number is not a finite number.", with(&|s| motion(s).tracks[0].numbers[X] = vec![key(0, f64::NAN)])),
         ("unknown-ease", "A key uses an easing curve that does not exist.", {
-            // The only key in the file is the x key written here; its ease is the last byte of the animation's data.
+            // The only key in the file is the emission key written here. Its ease comes just before the motion's cue
+            // count, the last 2 bytes of the animation's data.
             let mut s = still();
             motion(&mut s).tracks[0].numbers[EMISSION] = vec![key(0, 1.0)];
             let mut b = binary::write_stored(&s).unwrap();
             let at = b.windows(4).position(|w| w == b"ANIM").unwrap();
             let length = u32::from_le_bytes(b[at + 4..at + 8].try_into().unwrap()) as usize;
-            b[at + 16 + length - 1] = 9;
+            b[at + 16 + length - 3] = 9;
             let sum = binary::crc32(&[b"ANIM", &b[at + 16..at + 16 + length]]);
             b[at + 8..at + 12].copy_from_slice(&sum.to_le_bytes());
             b
@@ -646,9 +696,20 @@ fn main() -> Result<()> {
             list.push(json!({"view": view, "animation": animation, "tick": tick, "variants": variants, "expected": file}));
         }
         let mut plays = Vec::new();
-        for p in &playing {
-            let requests: Vec<_> = p.requests.iter().map(|(tick, animation)| json!({"tick": tick, "animation": animation})).collect();
-            plays.push(json!({"about": p.about, "view": p.view, "requests": requests, "shown": play(&read, p).with_context(|| name)?}));
+        for (k, p) in playing.iter().enumerate() {
+            let requests: Vec<_> = p.requests.iter().map(|(tick, animation, cut)| json!({"tick": tick, "animation": animation, "cut": cut})).collect();
+            let mut shown = Vec::new();
+            for (t, s) in play(&read, p).with_context(|| name)?.into_iter().enumerate() {
+                let mut entry = json!({"animation": s.animation, "tick": s.tick, "cues": s.cues});
+                if p.pictures {
+                    std::fs::create_dir_all(root.join("expected").join(name))?;
+                    let file = format!("expected/{name}/{}.playing{k}.{t}.png", p.view);
+                    std::fs::write(root.join(&file), s.picture.png()?)?;
+                    entry["expected"] = json!(file);
+                }
+                shown.push(entry);
+            }
+            plays.push(json!({"about": p.about, "view": p.view, "requests": requests, "shown": shown}));
         }
         valid_list.push(json!({"file": format!("valid/{name}.spu"), "about": about, "frames": list, "playing": plays}));
     }

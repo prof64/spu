@@ -39,7 +39,9 @@ fn main() -> Result<()> {
                 for a in &s.animations {
                     if let Some(m) = &a.views[i] {
                         let repeat = m.r#loop.map_or(String::new(), |l| format!(", loop from {} to {}", l.from, l.to));
-                        println!("  animation {} ({}): {} ticks{repeat}", a.id, a.name, m.length);
+                        let cues: Vec<String> = m.cues.iter().map(|c| format!("{} at {}", c.name, c.tick)).collect();
+                        let cues = if cues.is_empty() { String::new() } else { format!(", cues: {}", cues.join(", ")) };
+                        println!("  animation {} ({}): {} ticks{repeat}{cues}", a.id, a.name, m.length);
                     }
                 }
             }

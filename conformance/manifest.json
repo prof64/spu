@@ -62,6 +62,22 @@
       "file": "invalid/base-without-a-loop.spu"
     },
     {
+      "about": "A cue names a tick past the motion's last.",
+      "file": "invalid/cue-past-the-end.spu"
+    },
+    {
+      "about": "Cues are not in tick order.",
+      "file": "invalid/cues-out-of-order.spu"
+    },
+    {
+      "about": "One tick has the same cue twice.",
+      "file": "invalid/same-cue-twice.spu"
+    },
+    {
+      "about": "A cue's name is empty.",
+      "file": "invalid/cue-without-a-name.spu"
+    },
+    {
       "about": "The canvas has no width.",
       "file": "invalid/empty-canvas.spu"
     },
@@ -615,135 +631,173 @@
       "playing": []
     },
     {
-      "about": "Four animations to be played: idle loops end to end and is the base; attack has no loop; sleep has a way in (ticks 0 and 1), a loop (2 to 4) and a way out (5 and 6); faint collapses (ticks 0 and 1) and then loops on its last tick, so it has no way out.",
+      "about": "Four animations to be played: idle loops end to end and is the base; attack has no loop, and two cues on tick 1; sleep has a way in (ticks 0 and 1), a loop (2 to 4) with a cue on tick 3, and a way out (5 and 6); faint collapses (ticks 0 and 1, with a cue on 1) and then loops on its last tick, so it has no way out.",
       "file": "valid/playing-animations.spu",
       "frames": [],
       "playing": [
         {
-          "about": "From the base, a requested animation starts at once, at its tick 0. Attack has no loop: it plays once and ends, and with nothing waiting the base starts again at its tick 0.",
+          "about": "From the base, a requested animation starts at the next tick, at its tick 0. Attack has no loop: it plays once and ends, and with nothing waiting the base starts again at its tick 0. Attack's two cues are reached together.",
           "requests": [
             {
               "animation": "attack",
-              "tick": 2
+              "cut": false,
+              "tick": 1
             }
           ],
           "shown": [
-            [
-              "idle",
-              0
-            ],
-            [
-              "idle",
-              1
-            ],
-            [
-              "attack",
-              0
-            ],
-            [
-              "attack",
-              1
-            ],
-            [
-              "attack",
-              2
-            ],
-            [
-              "idle",
-              0
-            ],
-            [
-              "idle",
-              1
-            ],
-            [
-              "idle",
-              2
-            ],
-            [
-              "idle",
-              3
-            ],
-            [
-              "idle",
-              0
-            ]
-          ],
-          "view": "front"
-        },
-        {
-          "about": "Sleep repeats its loop until it is let go. A request lets it go: it finishes the lap it is on and plays its way out, and then the animation asked for starts.",
-          "requests": [
             {
-              "animation": "sleep",
+              "animation": "idle",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 1
+            },
+            {
+              "animation": "attack",
+              "cues": [],
               "tick": 0
             },
             {
               "animation": "attack",
+              "cues": [
+                "strike",
+                "shake"
+              ],
+              "tick": 1
+            },
+            {
+              "animation": "attack",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 1
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 3
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 0
+            }
+          ],
+          "view": "front"
+        },
+        {
+          "about": "Sleep repeats its loop until it is let go, reaching its cue on every lap. A request lets it go: it finishes the lap it is on and plays its way out, and then the animation asked for starts.",
+          "requests": [
+            {
+              "animation": "sleep",
+              "cut": false,
+              "tick": 0
+            },
+            {
+              "animation": "attack",
+              "cut": false,
               "tick": 6
             }
           ],
           "shown": [
-            [
-              "sleep",
-              0
-            ],
-            [
-              "sleep",
-              1
-            ],
-            [
-              "sleep",
-              2
-            ],
-            [
-              "sleep",
-              3
-            ],
-            [
-              "sleep",
-              4
-            ],
-            [
-              "sleep",
-              2
-            ],
-            [
-              "sleep",
-              3
-            ],
-            [
-              "sleep",
-              4
-            ],
-            [
-              "sleep",
-              5
-            ],
-            [
-              "sleep",
-              6
-            ],
-            [
-              "attack",
-              0
-            ],
-            [
-              "attack",
-              1
-            ],
-            [
-              "attack",
-              2
-            ],
-            [
-              "idle",
-              0
-            ],
-            [
-              "idle",
-              1
-            ]
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 1
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "sleep",
+              "cues": [
+                "breath"
+              ],
+              "tick": 3
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 4
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "sleep",
+              "cues": [
+                "breath"
+              ],
+              "tick": 3
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 4
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 5
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 6
+            },
+            {
+              "animation": "attack",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "attack",
+              "cues": [
+                "strike",
+                "shake"
+              ],
+              "tick": 1
+            },
+            {
+              "animation": "attack",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 0
+            }
           ],
           "view": "front"
         },
@@ -752,66 +806,90 @@
           "requests": [
             {
               "animation": "sleep",
+              "cut": false,
               "tick": 0
             },
             {
               "animation": "attack",
+              "cut": false,
+              "tick": 2
+            },
+            {
+              "animation": "faint",
+              "cut": false,
+              "tick": 4
+            }
+          ],
+          "shown": [
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 1
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "sleep",
+              "cues": [
+                "breath"
+              ],
+              "tick": 3
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 4
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 5
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 6
+            },
+            {
+              "animation": "faint",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "faint",
+              "cues": [
+                "down"
+              ],
               "tick": 1
             },
             {
               "animation": "faint",
-              "tick": 3
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "faint",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "faint",
+              "cues": [],
+              "tick": 2
             }
-          ],
-          "shown": [
-            [
-              "sleep",
-              0
-            ],
-            [
-              "sleep",
-              1
-            ],
-            [
-              "sleep",
-              2
-            ],
-            [
-              "sleep",
-              3
-            ],
-            [
-              "sleep",
-              4
-            ],
-            [
-              "sleep",
-              5
-            ],
-            [
-              "sleep",
-              6
-            ],
-            [
-              "faint",
-              0
-            ],
-            [
-              "faint",
-              1
-            ],
-            [
-              "faint",
-              2
-            ],
-            [
-              "faint",
-              2
-            ],
-            [
-              "faint",
-              2
-            ]
           ],
           "view": "front"
         },
@@ -820,46 +898,222 @@
           "requests": [
             {
               "animation": "faint",
+              "cut": false,
               "tick": 0
             },
             {
               "animation": "idle",
-              "tick": 4
+              "cut": false,
+              "tick": 5
             }
           ],
           "shown": [
-            [
-              "faint",
-              0
-            ],
-            [
-              "faint",
-              1
-            ],
-            [
-              "faint",
-              2
-            ],
-            [
-              "faint",
-              2
-            ],
-            [
-              "faint",
-              2
-            ],
-            [
-              "idle",
-              0
-            ],
-            [
-              "idle",
-              1
-            ],
-            [
-              "idle",
-              2
-            ]
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "faint",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "faint",
+              "cues": [
+                "down"
+              ],
+              "tick": 1
+            },
+            {
+              "animation": "faint",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "faint",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "faint",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 1
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 2
+            }
+          ],
+          "view": "front"
+        },
+        {
+          "about": "A cut starts its animation at the next tick, whatever plays.",
+          "requests": [
+            {
+              "animation": "sleep",
+              "cut": false,
+              "tick": 0
+            },
+            {
+              "animation": "attack",
+              "cut": true,
+              "tick": 3
+            }
+          ],
+          "shown": [
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 1
+            },
+            {
+              "animation": "sleep",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "attack",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "attack",
+              "cues": [
+                "strike",
+                "shake"
+              ],
+              "tick": 1
+            },
+            {
+              "animation": "attack",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "tick": 0
+            }
+          ],
+          "view": "front"
+        }
+      ]
+    },
+    {
+      "about": "At a switch the parts settle into the new animation over its first four ticks: each part moves a quarter of the way more each tick, from where it was drawn before the switch to where the new animation puts it, and turns the shorter way. The body's drawing and opacity change at once; the spark, not drawn before the switch, starts where the attack puts it.",
+      "file": "valid/settling.spu",
+      "frames": [],
+      "playing": [
+        {
+          "about": "Attack is requested on tick 1 and starts on tick 2, settling until tick 5; when it ends, idle settles back from where the attack left the parts. Each tick has its picture.",
+          "requests": [
+            {
+              "animation": "attack",
+              "cut": false,
+              "tick": 1
+            }
+          ],
+          "shown": [
+            {
+              "animation": "idle",
+              "cues": [],
+              "expected": "expected/settling/front.playing0.0.png",
+              "tick": 0
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "expected": "expected/settling/front.playing0.1.png",
+              "tick": 1
+            },
+            {
+              "animation": "attack",
+              "cues": [],
+              "expected": "expected/settling/front.playing0.2.png",
+              "tick": 0
+            },
+            {
+              "animation": "attack",
+              "cues": [],
+              "expected": "expected/settling/front.playing0.3.png",
+              "tick": 1
+            },
+            {
+              "animation": "attack",
+              "cues": [],
+              "expected": "expected/settling/front.playing0.4.png",
+              "tick": 2
+            },
+            {
+              "animation": "attack",
+              "cues": [],
+              "expected": "expected/settling/front.playing0.5.png",
+              "tick": 3
+            },
+            {
+              "animation": "attack",
+              "cues": [],
+              "expected": "expected/settling/front.playing0.6.png",
+              "tick": 4
+            },
+            {
+              "animation": "attack",
+              "cues": [],
+              "expected": "expected/settling/front.playing0.7.png",
+              "tick": 5
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "expected": "expected/settling/front.playing0.8.png",
+              "tick": 0
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "expected": "expected/settling/front.playing0.9.png",
+              "tick": 1
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "expected": "expected/settling/front.playing0.10.png",
+              "tick": 2
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "expected": "expected/settling/front.playing0.11.png",
+              "tick": 3
+            },
+            {
+              "animation": "idle",
+              "cues": [],
+              "expected": "expected/settling/front.playing0.12.png",
+              "tick": 0
+            }
           ],
           "view": "front"
         }
@@ -1037,18 +1291,21 @@
           "about": "From the front, 'main' is 1 tick long and loops on it.",
           "requests": [],
           "shown": [
-            [
-              "main",
-              0
-            ],
-            [
-              "main",
-              0
-            ],
-            [
-              "main",
-              0
-            ]
+            {
+              "animation": "main",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "main",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "main",
+              "cues": [],
+              "tick": 0
+            }
           ],
           "view": "front"
         },
@@ -1056,34 +1313,41 @@
           "about": "From the back, 'main' loops every 3 ticks.",
           "requests": [],
           "shown": [
-            [
-              "main",
-              0
-            ],
-            [
-              "main",
-              1
-            ],
-            [
-              "main",
-              2
-            ],
-            [
-              "main",
-              0
-            ],
-            [
-              "main",
-              1
-            ],
-            [
-              "main",
-              2
-            ],
-            [
-              "main",
-              0
-            ]
+            {
+              "animation": "main",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "main",
+              "cues": [],
+              "tick": 1
+            },
+            {
+              "animation": "main",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "main",
+              "cues": [],
+              "tick": 0
+            },
+            {
+              "animation": "main",
+              "cues": [],
+              "tick": 1
+            },
+            {
+              "animation": "main",
+              "cues": [],
+              "tick": 2
+            },
+            {
+              "animation": "main",
+              "cues": [],
+              "tick": 0
+            }
           ],
           "view": "back"
         }

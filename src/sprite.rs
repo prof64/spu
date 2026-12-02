@@ -158,6 +158,8 @@ pub struct Motion {
     /// The ticks repeated while the motion plays; with none, it plays once.
     pub r#loop: Option<Loop>,
     pub tracks: Vec<Track>,
+    /// Named ticks a game ties its own events to, in order of tick.
+    pub cues: Vec<Cue>,
 }
 
 /// Ticks `from` up to but not including `to`, repeated until the motion is
@@ -167,6 +169,14 @@ pub struct Motion {
 pub struct Loop {
     pub from: u32,
     pub to: u32,
+}
+
+/// A named tick of a motion, such as `strike` where an attack lands. It is
+/// reached each time its tick shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Cue {
+    pub tick: u32,
+    pub name: String,
 }
 
 /// The eight numbers a part can animate, in file order, and the value each
@@ -338,6 +348,13 @@ impl Sprite {
                     ensure!(l.from < l.to && l.to <= m.length, "{what}: its loop must start before it ends, and end by the motion's length");
                 }
                 ensure!(index > 0 || m.r#loop.is_some(), "{what}: the first animation is the sprite's base, and must have a loop");
+                let mut cues = HashSet::new();
+                for c in &m.cues {
+                    ensure!(c.tick < m.length, "{what}: cue {} is past the motion's last tick", c.name);
+                    ensure!(!c.name.is_empty(), "{what}: a cue has no name");
+                    ensure!(cues.insert((c.tick, c.name.as_str())), "{what}: cue {} is at tick {} twice", c.name, c.tick);
+                }
+                ensure!(m.cues.windows(2).all(|w| w[0].tick <= w[1].tick), "{what}: cues must be in order of tick");
                 let shown: HashSet<u16> = self.views[v].parts.iter().map(|p| p.part).collect();
                 let mut seen = HashSet::new();
                 for t in &m.tracks {

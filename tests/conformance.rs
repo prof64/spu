@@ -23,17 +23,17 @@ fn open(name: &str) -> Sprite {
 fn draw(name: &str, animation: &str, tick: f64, variants: &[&str]) -> Frame {
     picture_named(&open(name), "front", animation, tick, variants).unwrap()
 }
-/// What a view shows each tick, as (animation, tick), with each request made
-/// as (tick, animation) before its tick is drawn.
-fn play(s: &Sprite, view: &str, requests: &[(u64, &str)], ticks: usize) -> Vec<(String, u32)> {
+/// What a view shows each tick, as (animation, tick, cues reached), with
+/// each request made as (tick, animation) while its tick shows.
+fn play(s: &Sprite, view: &str, requests: &[(u64, &str)], ticks: usize) -> Vec<(String, u32, Vec<String>)> {
     let mut player = Player::new(s.view(view).unwrap());
     let mut shown = Vec::new();
     for t in 0..ticks as u64 {
+        let (animation, tick) = (s.animations[player.current].id.clone(), player.tick);
         for (_, id) in requests.iter().filter(|r| r.0 == t) {
-            player.request(s, s.animation(id).unwrap());
+            player.request(s.animation(id).unwrap());
         }
-        shown.push((s.animations[player.current].id.clone(), player.tick));
-        player.advance(s);
+        shown.push((animation, tick, player.advance(s).into_iter().map(String::from).collect()));
     }
     shown
 }
@@ -79,18 +79,31 @@ fn every_valid_file_draws_its_expected_pictures() {
 
 #[test]
 fn every_valid_file_plays_as_listed() {
-    let mut plays = 0;
+    let (mut plays, mut pictures) = (0, 0);
     for case in manifest()["valid"].as_array().unwrap() {
         let file = case["file"].as_str().unwrap();
         let sprite = binary::read(&std::fs::read(root().join(file)).unwrap()).unwrap();
         for p in case["playing"].as_array().unwrap() {
-            let requests: Vec<(u64, &str)> = p["requests"].as_array().unwrap().iter().map(|r| (r["tick"].as_u64().unwrap(), r["animation"].as_str().unwrap())).collect();
-            let want: Vec<(String, u32)> = p["shown"].as_array().unwrap().iter().map(|s| (s[0].as_str().unwrap().to_owned(), s[1].as_u64().unwrap() as u32)).collect();
-            assert_eq!(play(&sprite, p["view"].as_str().unwrap(), &requests, want.len()), want, "{file}: {}", p["about"]);
+            let mut player = Player::new(sprite.view(p["view"].as_str().unwrap()).unwrap());
+            for (t, want) in p["shown"].as_array().unwrap().iter().enumerate() {
+                let about = format!("{file}, tick {t}: {}", p["about"]);
+                let got = (sprite.animations[player.current].id.as_str(), u64::from(player.tick));
+                assert_eq!(got, (want["animation"].as_str().unwrap(), want["tick"].as_u64().unwrap()), "{about}");
+                if let Some(path) = want["expected"].as_str() {
+                    assert!(player.picture(&sprite, &[]) == Frame::from_png(&std::fs::read(root().join(path)).unwrap()).unwrap(), "{about}: the picture does not match {path}");
+                    pictures += 1;
+                }
+                for r in p["requests"].as_array().unwrap().iter().filter(|r| r["tick"].as_u64() == Some(t as u64)) {
+                    let animation = sprite.animation(r["animation"].as_str().unwrap()).unwrap();
+                    if r["cut"].as_bool().unwrap() { player.cut(animation) } else { player.request(animation) }
+                }
+                let cues: Vec<&str> = want["cues"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect();
+                assert_eq!(player.advance(&sprite), cues, "{about}");
+            }
             plays += 1;
         }
     }
-    assert!(plays >= 6);
+    assert!(plays >= 8 && pictures >= 13);
 }
 
 #[test]
@@ -148,15 +161,37 @@ fn the_first_key_holds_before_its_tick_and_a_key_past_the_end_still_pulls() {
 #[test]
 fn a_loop_repeats_until_let_go_then_the_motion_finishes_its_lap_and_plays_its_way_out() {
     let s = open("playing-animations");
-    let named = |list: &[(&str, u32)]| list.iter().map(|&(a, t)| (a.to_owned(), t)).collect::<Vec<_>>();
-    // Falls asleep (ticks 0 and 1) and breathes (2 to 4). Let go while tick 3
-    // shows, it finishes that lap and wakes up (5 and 6). Attack plays once,
-    // and then the base starts over.
-    let sleep = [("sleep", 0), ("sleep", 1), ("sleep", 2), ("sleep", 3), ("sleep", 4), ("sleep", 2), ("sleep", 3), ("sleep", 4), ("sleep", 5), ("sleep", 6)];
-    let then = [("attack", 0), ("attack", 1), ("attack", 2), ("idle", 0), ("idle", 1)];
-    assert_eq!(play(&s, "front", &[(0, "sleep"), (6, "attack")], 15), named(&[&sleep[..], &then[..]].concat()));
+    let named = |list: &[(&str, u32, &[&str])]| list.iter().map(|&(a, t, c)| (a.to_owned(), t, c.iter().map(|c| c.to_string()).collect())).collect::<Vec<_>>();
+    // Asked for while idle's tick 0 shows, sleep starts on the next tick. It
+    // falls asleep (ticks 0 and 1) and breathes (2 to 4), reaching its cue on
+    // tick 3 every lap. Let go while its tick 2 shows, it finishes that lap
+    // and wakes up (5 and 6). Attack plays once, with two cues on tick 1, and
+    // then the base starts over.
+    let sleep = [0, 1, 2, 3, 4, 2, 3, 4, 5, 6].map(|t| ("sleep", t, if t == 3 { &["breath"][..] } else { &[] }));
+    let then = [("attack", 0, &[][..]), ("attack", 1, &["strike", "shake"]), ("attack", 2, &[]), ("idle", 0, &[])];
+    assert_eq!(play(&s, "front", &[(0, "sleep"), (6, "attack")], 15), named(&[&[("idle", 0, &[][..])][..], &sleep, &then].concat()));
     let motion = s.animations[s.animation("sleep").unwrap()].views[0].as_ref().unwrap();
-    assert_eq!((0..20).map_while(|t| motion.tick_after(t, Some(6))).collect::<Vec<_>>(), sleep.map(|s| s.1));
+    assert_eq!((0..20).map_while(|t| motion.tick_after(t, Some(5))).collect::<Vec<_>>(), sleep.map(|s| s.1));
+}
+
+#[test]
+fn at_a_switch_the_parts_settle_into_the_new_animation() {
+    let s = open("settling");
+    let mut player = Player::new(0);
+    player.advance(&s);
+    player.request(1);
+    player.advance(&s);
+    // A quarter of the way, on the attack's first tick. The body (now the
+    // half-faded block) is at x = -6; the fin has turned from 270 the shorter
+    // way, to 292.5 (written -67.5); the spark, which idle does not draw,
+    // starts where the attack puts it.
+    let at: Vec<_> = player.placements(&s).into_iter().map(|p| p.map(|p| (p.x, p.y, p.rotation))).collect();
+    assert_eq!(at, [Some((-6.0, -6.0, 0.0)), Some((3.0, -4.0, -67.5)), Some((-4.0, 6.0, 0.0))]);
+    // On its fourth tick the attack draws as it does on its own.
+    for _ in 0..3 {
+        player.advance(&s);
+    }
+    assert!(player.picture(&s, &[]) == picture_named(&s, "front", "attack", 3.0, &[]).unwrap());
 }
 
 #[test]

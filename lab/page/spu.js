@@ -84,7 +84,7 @@ const SPU = (() => {
         const a = { id: c.text(), name: c.text(), views: [] };
         for(let v = 0; v < counts[0]; v++){
           if(!c.u8()){ a.views.push(null); continue; }
-          const length = c.u32(), from = c.u32(), to = c.u32(), m = { length, loop: to ? { from, to } : null, tracks: [] };    // loop to 0: no loop
+          const length = c.u32(), from = c.u32(), to = c.u32(), m = { length, loop: to ? { from, to } : null, tracks: [], cues: [] };    // loop to 0: no loop
           for(let n = c.u16(); n > 0; n--){
             const t = { part: c.u16(), image: [], numbers: [] }, k = c.u32(); c.align(4);
             const ticks = Array.from({ length: k }, c.u32); for(const tick of ticks) t.image.push([tick, c.index()]);
@@ -95,6 +95,7 @@ const SPU = (() => {
             }
             m.tracks.push(t);
           }
+          for(let n = c.u16(); n > 0; n--) m.cues.push({ tick: c.u32(), name: c.text() });
           a.views.push(m);
         }
         s.animations.push(a);

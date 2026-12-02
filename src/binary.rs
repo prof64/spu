@@ -331,6 +331,11 @@ fn encode(s: &Sprite, compress: bool) -> Result<Vec<u8>> {
                     }
                 }
             }
+            o.count(m.cues.len())?;
+            for c in &m.cues {
+                o.u32(c.tick);
+                o.text(&c.name)?;
+            }
         }
         chunk(&mut file, b"ANIM", &o.0);
     }
@@ -509,7 +514,7 @@ pub fn read(file: &[u8]) -> Result<Sprite> {
                     let length = i.u32()?;
                     let (from, to) = (i.u32()?, i.u32()?);
                     ensure!(to > 0 || from == 0, "A motion's loop ends at tick 0, so it has none, but it starts at {from}");
-                    let mut m = Motion { length, r#loop: (to > 0).then_some(Loop { from, to }), tracks: Vec::new() };
+                    let mut m = Motion { length, r#loop: (to > 0).then_some(Loop { from, to }), ..Motion::default() };
                     for _ in 0..i.u16()? {
                         let mut t = Track { part: i.u16()?, ..Track::default() };
                         let n = i.u32()? as usize;
@@ -532,6 +537,9 @@ pub fn read(file: &[u8]) -> Result<Sprite> {
                             }
                         }
                         m.tracks.push(t);
+                    }
+                    for _ in 0..i.u16()? {
+                        m.cues.push(Cue { tick: i.u32()?, name: i.text()? });
                     }
                     a.views.push(Some(m));
                 }
