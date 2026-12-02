@@ -15,14 +15,7 @@ pub struct Frame {
 impl Frame {
     pub fn png(&self) -> Result<Vec<u8>> {
         let mut out = Vec::new();
-        image::write_buffer_with_format(
-            &mut Cursor::new(&mut out),
-            &self.pixels,
-            self.width,
-            self.height,
-            image::ColorType::Rgba8,
-            image::ImageOutputFormat::Png,
-        )?;
+        image::write_buffer_with_format(&mut Cursor::new(&mut out), &self.pixels, self.width, self.height, image::ColorType::Rgba8, image::ImageOutputFormat::Png)?;
         Ok(out)
     }
     /// An animated PNG that loops forever. Each frame is shown for
@@ -75,11 +68,7 @@ impl Frame {
     }
     pub fn from_png(bytes: &[u8]) -> Result<Self> {
         let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)?.to_rgba8();
-        Ok(Self {
-            width: image.width(),
-            height: image.height(),
-            pixels: image.into_raw(),
-        })
+        Ok(Self { width: image.width(), height: image.height(), pixels: image.into_raw() })
     }
 }
 
@@ -104,12 +93,6 @@ pub fn image(keys: &[(u32, Option<u16>)], tick: f64) -> Option<u16> {
     keys.get(i.saturating_sub(1)).and_then(|k| k.1)
 }
 
-/// The tick an animation shows at playback tick `tick`.
-pub fn wrap(motion: &Motion, tick: f64) -> f64 {
-    let length = motion.length as f64;
-    if motion.looping { tick.rem_euclid(length) } else { tick.min(length - 1.0).max(0.0) }
-}
-
 /// One drawing placed on the canvas.
 pub struct Placed {
     /// Position in the view's list of parts.
@@ -122,12 +105,14 @@ pub struct Placed {
     pub matrix: [f64; 6],
 }
 
-/// Everything a view draws at a tick, back to front. `variants` are the
-/// active variants, applied in order.
+/// Everything a view draws at a tick, back to front. `tick` is a tick of the
+/// motion, 0 to its length − 1, and outside that the nearest end shows;
+/// [`crate::play`] says which tick shows as the sprite plays. `variants` are
+/// the active variants, applied in order.
 pub fn placed(s: &Sprite, view: usize, animation: usize, tick: f64, variants: &[usize]) -> Vec<Placed> {
     let v = &s.views[view];
     let Some(motion) = &s.animations[animation].views[view] else { return Vec::new() };
-    let tick = wrap(motion, tick);
+    let tick = tick.min(f64::from(motion.length) - 1.0).max(0.0);
     let active: Vec<&Variant> = variants.iter().map(|&i| &s.variants[i]).collect();
 
     let mut tracks: Vec<Option<&Track>> = vec![None; v.parts.len()];
@@ -201,9 +186,9 @@ pub fn palette(s: &Sprite, variants: &[usize]) -> usize {
     variants.iter().rev().find_map(|&i| s.variants[i].palette).unwrap_or(0) as usize
 }
 
-/// The picture of `view` at `tick` of `animation`: straight (not
-/// premultiplied) 8-bit RGBA the size of the canvas, transparent where
-/// nothing draws.
+/// The picture of `view` at `tick` of `animation` (a tick of the motion, as
+/// in [`placed`]): straight (not premultiplied) 8-bit RGBA the size of the
+/// canvas, transparent where nothing draws.
 pub fn picture(s: &Sprite, view: usize, animation: usize, tick: f64, variants: &[usize]) -> Frame {
     let v = &s.views[view];
     let colors = &s.palettes[palette(s, variants)].colors;
@@ -278,14 +263,7 @@ impl Trs {
     /// `[a, b, c, d, tx, ty]`: `x' = a·x + c·y + tx`, `y' = b·x + d·y + ty`.
     fn matrix(&self) -> [f64; 6] {
         let (sin, cos) = self.rotation.to_radians().sin_cos();
-        [
-            cos * self.scale_x,
-            sin * self.scale_x,
-            -sin * self.scale_y,
-            cos * self.scale_y,
-            self.x,
-            self.y,
-        ]
+        [cos * self.scale_x, sin * self.scale_x, -sin * self.scale_y, cos * self.scale_y, self.x, self.y]
     }
     /// `local` placed under this placement as its parent. Results within
     /// 1e-9 of a multiple of 2^-20 land exactly on it, so a joined part
@@ -295,27 +273,13 @@ impl Trs {
         let x = m[0] * local.x + m[2] * local.y + m[4];
         let y = m[1] * local.x + m[3] * local.y + m[5];
         let mirrors = (self.scale_x < 0.0) != (self.scale_y < 0.0);
-        let turn = if mirrors {
-            -local.rotation
-        } else {
-            local.rotation
-        };
+        let turn = if mirrors { -local.rotation } else { local.rotation };
         let tidy = |v: f64| {
             const STEP: f64 = (1u32 << 20) as f64;
             let snapped = (v * STEP).round() / STEP;
-            if (snapped - v).abs() < 1e-9 {
-                snapped
-            } else {
-                v
-            }
+            if (snapped - v).abs() < 1e-9 { snapped } else { v }
         };
-        Trs {
-            x: tidy(x),
-            y: tidy(y),
-            rotation: tidy(self.rotation + turn),
-            scale_x: tidy(self.scale_x * local.scale_x),
-            scale_y: tidy(self.scale_y * local.scale_y),
-        }
+        Trs { x: tidy(x), y: tidy(y), rotation: tidy(self.rotation + turn), scale_x: tidy(self.scale_x * local.scale_x), scale_y: tidy(self.scale_y * local.scale_y) }
     }
 }
 
@@ -323,11 +287,7 @@ impl Trs {
 /// edge counts as on it, so equivalent placements pick the same texel.
 fn texel(local: f64) -> f64 {
     let edge = local.round();
-    if (local - edge).abs() < 1e-9 {
-        edge
-    } else {
-        local.floor()
-    }
+    if (local - edge).abs() < 1e-9 { edge } else { local.floor() }
 }
 
 /// Paint `color`, faded by `opacity`, over `dst`. Both are straight RGBA.

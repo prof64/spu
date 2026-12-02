@@ -46,6 +46,22 @@
       "file": "invalid/zero-length-animation.spu"
     },
     {
+      "about": "A motion's loop runs past its last tick.",
+      "file": "invalid/loop-past-the-end.spu"
+    },
+    {
+      "about": "A motion's loop ends where it starts.",
+      "file": "invalid/empty-loop.spu"
+    },
+    {
+      "about": "A motion's loop ends at tick 0, which means it has none, yet it starts at tick 1.",
+      "file": "invalid/loop-with-no-end.spu"
+    },
+    {
+      "about": "The first animation is the sprite's base, and its motion has no loop.",
+      "file": "invalid/base-without-a-loop.spu"
+    },
+    {
       "about": "The canvas has no width.",
       "file": "invalid/empty-canvas.spu"
     },
@@ -157,15 +173,9 @@
           "tick": 0.0,
           "variants": [],
           "view": "front"
-        },
-        {
-          "animation": "main",
-          "expected": "expected/still/front.main.5.png",
-          "tick": 5.0,
-          "variants": [],
-          "view": "front"
         }
-      ]
+      ],
+      "playing": []
     },
     {
       "about": "A drawing's pixels are color numbers into the active palette; color 4's pixels are half transparent. One variant swaps the palette, another swaps the drawing, and both can be active together.",
@@ -216,7 +226,8 @@
           ],
           "view": "front"
         }
-      ]
+      ],
+      "playing": []
     },
     {
       "about": "Each key moves toward the next along its own curve: step, linear, easeIn, easeOut, easeInOut. Positions between pixels are sampled, not rounded.",
@@ -341,7 +352,8 @@
           "variants": [],
           "view": "front"
         }
-      ]
+      ],
+      "playing": []
     },
     {
       "about": "A part turns clockwise about its origin and scales per axis; a negative scale mirrors. Pixels come from nearest-neighbor sampling at pixel centers.",
@@ -438,7 +450,8 @@
           "variants": [],
           "view": "front"
         }
-      ]
+      ],
+      "playing": []
     },
     {
       "about": "A child follows its parent: its position goes through the parent's whole placement, its rotation adds (reversed under a mirrored parent), its scale multiplies. A child never skews, even under a parent squashed on one axis. A parent may be listed after its child.",
@@ -486,7 +499,8 @@
           "variants": [],
           "view": "front"
         }
-      ]
+      ],
+      "playing": []
     },
     {
       "about": "Parts draw from lowest z to highest; equal z draws in the order parts are listed. A hidden part or a part with no drawing draws nothing, but its children still draw: a parent passes on placement only.",
@@ -534,7 +548,8 @@
           "variants": [],
           "view": "front"
         }
-      ]
+      ],
+      "playing": []
     },
     {
       "about": "A part's opacity multiplies its drawing's own transparency and blends over what is behind. A parent's opacity does not fade its children.",
@@ -568,66 +583,284 @@
           "variants": [],
           "view": "front"
         }
-      ]
+      ],
+      "playing": []
     },
     {
-      "about": "Before a property's first key, the first key's value holds. A looping animation wraps at its length; one that does not loop holds its last tick. A key past the end is never reached but still shapes the motion toward it.",
-      "file": "valid/looping-and-holding.spu",
+      "about": "Before a property's first key, the first key's value holds. A key past the motion's last tick never shows, but the motion still moves toward it.",
+      "file": "valid/first-and-last-keys.spu",
       "frames": [
         {
           "animation": "main",
-          "expected": "expected/looping-and-holding/front.main.0.png",
+          "expected": "expected/first-and-last-keys/front.main.0.png",
           "tick": 0.0,
           "variants": [],
           "view": "front"
         },
         {
           "animation": "main",
-          "expected": "expected/looping-and-holding/front.main.2.png",
+          "expected": "expected/first-and-last-keys/front.main.2.png",
           "tick": 2.0,
           "variants": [],
           "view": "front"
         },
         {
           "animation": "main",
-          "expected": "expected/looping-and-holding/front.main.7.png",
+          "expected": "expected/first-and-last-keys/front.main.7.png",
           "tick": 7.0,
           "variants": [],
           "view": "front"
-        },
+        }
+      ],
+      "playing": []
+    },
+    {
+      "about": "Four animations to be played: idle loops end to end and is the base; attack has no loop; sleep has a way in (ticks 0 and 1), a loop (2 to 4) and a way out (5 and 6); faint collapses (ticks 0 and 1) and then loops on its last tick, so it has no way out.",
+      "file": "valid/playing-animations.spu",
+      "frames": [],
+      "playing": [
         {
-          "animation": "main",
-          "expected": "expected/looping-and-holding/front.main.8.png",
-          "tick": 8.0,
-          "variants": [],
+          "about": "From the base, a requested animation starts at once, at its tick 0. Attack has no loop: it plays once and ends, and with nothing waiting the base starts again at its tick 0.",
+          "requests": [
+            {
+              "animation": "attack",
+              "tick": 2
+            }
+          ],
+          "shown": [
+            [
+              "idle",
+              0
+            ],
+            [
+              "idle",
+              1
+            ],
+            [
+              "attack",
+              0
+            ],
+            [
+              "attack",
+              1
+            ],
+            [
+              "attack",
+              2
+            ],
+            [
+              "idle",
+              0
+            ],
+            [
+              "idle",
+              1
+            ],
+            [
+              "idle",
+              2
+            ],
+            [
+              "idle",
+              3
+            ],
+            [
+              "idle",
+              0
+            ]
+          ],
           "view": "front"
         },
         {
-          "animation": "main",
-          "expected": "expected/looping-and-holding/front.main.21.png",
-          "tick": 21.0,
-          "variants": [],
+          "about": "Sleep repeats its loop until it is let go. A request lets it go: it finishes the lap it is on and plays its way out, and then the animation asked for starts.",
+          "requests": [
+            {
+              "animation": "sleep",
+              "tick": 0
+            },
+            {
+              "animation": "attack",
+              "tick": 6
+            }
+          ],
+          "shown": [
+            [
+              "sleep",
+              0
+            ],
+            [
+              "sleep",
+              1
+            ],
+            [
+              "sleep",
+              2
+            ],
+            [
+              "sleep",
+              3
+            ],
+            [
+              "sleep",
+              4
+            ],
+            [
+              "sleep",
+              2
+            ],
+            [
+              "sleep",
+              3
+            ],
+            [
+              "sleep",
+              4
+            ],
+            [
+              "sleep",
+              5
+            ],
+            [
+              "sleep",
+              6
+            ],
+            [
+              "attack",
+              0
+            ],
+            [
+              "attack",
+              1
+            ],
+            [
+              "attack",
+              2
+            ],
+            [
+              "idle",
+              0
+            ],
+            [
+              "idle",
+              1
+            ]
+          ],
           "view": "front"
         },
         {
-          "animation": "once",
-          "expected": "expected/looping-and-holding/front.once.7.png",
-          "tick": 7.0,
-          "variants": [],
+          "about": "Let go on its way in, sleep still plays one lap and then its way out. The latest request wins: faint takes the place of attack, and holds on its last tick.",
+          "requests": [
+            {
+              "animation": "sleep",
+              "tick": 0
+            },
+            {
+              "animation": "attack",
+              "tick": 1
+            },
+            {
+              "animation": "faint",
+              "tick": 3
+            }
+          ],
+          "shown": [
+            [
+              "sleep",
+              0
+            ],
+            [
+              "sleep",
+              1
+            ],
+            [
+              "sleep",
+              2
+            ],
+            [
+              "sleep",
+              3
+            ],
+            [
+              "sleep",
+              4
+            ],
+            [
+              "sleep",
+              5
+            ],
+            [
+              "sleep",
+              6
+            ],
+            [
+              "faint",
+              0
+            ],
+            [
+              "faint",
+              1
+            ],
+            [
+              "faint",
+              2
+            ],
+            [
+              "faint",
+              2
+            ],
+            [
+              "faint",
+              2
+            ]
+          ],
           "view": "front"
         },
         {
-          "animation": "once",
-          "expected": "expected/looping-and-holding/front.once.8.png",
-          "tick": 8.0,
-          "variants": [],
-          "view": "front"
-        },
-        {
-          "animation": "once",
-          "expected": "expected/looping-and-holding/front.once.500.png",
-          "tick": 500.0,
-          "variants": [],
+          "about": "Faint's loop runs to its end, so it has no way out: let go, it ends when its lap does. Asked for, the base starts at its tick 0.",
+          "requests": [
+            {
+              "animation": "faint",
+              "tick": 0
+            },
+            {
+              "animation": "idle",
+              "tick": 4
+            }
+          ],
+          "shown": [
+            [
+              "faint",
+              0
+            ],
+            [
+              "faint",
+              1
+            ],
+            [
+              "faint",
+              2
+            ],
+            [
+              "faint",
+              2
+            ],
+            [
+              "faint",
+              2
+            ],
+            [
+              "idle",
+              0
+            ],
+            [
+              "idle",
+              1
+            ],
+            [
+              "idle",
+              2
+            ]
+          ],
           "view": "front"
         }
       ]
@@ -661,7 +894,8 @@
           ],
           "view": "front"
         }
-      ]
+      ],
+      "playing": []
     },
     {
       "about": "A chunk a reader does not know, and the extras a file carries, are ignored when drawing and kept when saving. The picture equals the 'still' case.",
@@ -674,7 +908,8 @@
           "variants": [],
           "view": "front"
         }
-      ]
+      ],
+      "playing": []
     },
     {
       "about": "The canvas is a window onto sprite space: its x and y say which point is the top-left pixel, and anything outside it is cut off.",
@@ -687,7 +922,8 @@
           "variants": [],
           "view": "front"
         }
-      ]
+      ],
+      "playing": []
     },
     {
       "about": "Materials and the Light sheet describe how light treats a drawing. The reference picture has no light, so it equals the 'still' case.",
@@ -700,7 +936,8 @@
           "variants": [],
           "view": "front"
         }
-      ]
+      ],
+      "playing": []
     },
     {
       "about": "A part marked extra draws only when an active look shows it. A look can also hide a part. When two looks disagree about a part, the later one wins.",
@@ -752,16 +989,17 @@
           ],
           "view": "front"
         }
-      ]
+      ],
+      "playing": []
     },
     {
-      "about": "Parts, drawings and animations are shared by every view. Each view keeps its own length and motion for an animation: here 'main' is 1 tick long from the front and 3 from the back. A view an animation has nothing for draws nothing.",
+      "about": "Parts, drawings and animations are shared by every view. Each view keeps its own length, loop and motion for an animation: here 'main' is 1 tick long from the front and 3 from the back. A view an animation has nothing for draws nothing.",
       "file": "valid/two-views.spu",
       "frames": [
         {
           "animation": "main",
-          "expected": "expected/two-views/front.main.2.png",
-          "tick": 2.0,
+          "expected": "expected/two-views/front.main.0.png",
+          "tick": 0.0,
           "variants": [],
           "view": "front"
         },
@@ -787,17 +1025,66 @@
           "view": "back"
         },
         {
-          "animation": "main",
-          "expected": "expected/two-views/back.main.4.png",
-          "tick": 4.0,
-          "variants": [],
-          "view": "back"
-        },
-        {
           "animation": "front-only",
           "expected": "expected/two-views/back.front-only.0.png",
           "tick": 0.0,
           "variants": [],
+          "view": "back"
+        }
+      ],
+      "playing": [
+        {
+          "about": "From the front, 'main' is 1 tick long and loops on it.",
+          "requests": [],
+          "shown": [
+            [
+              "main",
+              0
+            ],
+            [
+              "main",
+              0
+            ],
+            [
+              "main",
+              0
+            ]
+          ],
+          "view": "front"
+        },
+        {
+          "about": "From the back, 'main' loops every 3 ticks.",
+          "requests": [],
+          "shown": [
+            [
+              "main",
+              0
+            ],
+            [
+              "main",
+              1
+            ],
+            [
+              "main",
+              2
+            ],
+            [
+              "main",
+              0
+            ],
+            [
+              "main",
+              1
+            ],
+            [
+              "main",
+              2
+            ],
+            [
+              "main",
+              0
+            ]
+          ],
           "view": "back"
         }
       ]
@@ -822,8 +1109,9 @@
           ],
           "view": "front"
         }
-      ]
+      ],
+      "playing": []
     }
   ],
-  "version": 2
+  "version": 3
 }

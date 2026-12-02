@@ -76,7 +76,7 @@ const PANELS = {
   views: () => `<h2>Front and back</h2>
     <p>One sprite holds several views of the same creature. Each view has its own pair of sheets, so a game loads only the angles it uses. Materials and lighting data exist for every view.</p>
     <div class="seg" id="viewseg"></div>
-    <p class="small">Parts, drawings and animations are shared by every view. Each view keeps its own order of parts and its own length for each animation.</p>`,
+    <p class="small">Parts, drawings and animations are shared by every view. Each view keeps its own order of parts and its own length and loop for each animation.</p>`,
   looks: () => `<h2>Alternate looks</h2>
     <p>A look reuses the same animation. Some swap the <b>palette</b>: glow and lighting follow the new colors, because they are worked out from the pixel's color. Some swap <b>drawings</b>: closed eyes, or a whole different body. Looks combine. On the other tabs this page uses Eyes closed to blink.</p>
     <div class="seg wrapping" id="palseg"></div>
@@ -157,7 +157,8 @@ function show(tab){
     const pauseBtn = () => { const b = $('#pause'); b.setAttribute('aria-pressed', String(S.paused)); b.textContent = S.paused ? 'Play' : 'Pause'; };
     $('#pause').onclick = () => { S.paused = !S.paused; pauseBtn(); }; pauseBtn();
     seg($('#speed'), [[.25, '¼ speed'], [.5, '½ speed'], [1, 'Full speed']], () => S.speed, (x) => { S.speed = x; });
-    $('#motionstats').textContent = `${v.length} ticks at ${v.tps} a second, ${v.parts.length} parts, ${v.keys.toLocaleString('en')} keys, ${v.starts.length} distinct poses.`;
+    const loop = v.loop ? `a loop from tick ${v.loop.from} to ${v.loop.to}` : 'no loop';
+    $('#motionstats').textContent = `${v.length} ticks at ${v.tps} a second, ${loop}, ${v.parts.length} parts, ${v.keys.toLocaleString('en')} keys, ${v.starts.length} distinct poses.`;
   }
   if(tab === 'views') seg($('#viewseg'), Object.keys(sp.views).map((id) => [id, id[0].toUpperCase() + id.slice(1)]), () => S.view, (x) => { S.view = x; syncAnim(); });
   if(tab === 'looks'){

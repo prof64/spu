@@ -1,10 +1,12 @@
 //! Runs the conformance suite in `conformance/` against this implementation,
-//! then checks a few of its pictures from first principles so the expected
-//! images are not merely whatever the reference renderer happened to draw.
+//! then checks a few of its pictures and playing orders from first
+//! principles, so the expected results are not merely whatever the reference
+//! library happened to produce.
 use serde_json::Value;
 use spu::{
     binary,
     picture::{Frame, picture_named},
+    play::Player,
     sprite::{Extra, Sprite},
 };
 use std::path::PathBuf;
@@ -20,6 +22,20 @@ fn open(name: &str) -> Sprite {
 }
 fn draw(name: &str, animation: &str, tick: f64, variants: &[&str]) -> Frame {
     picture_named(&open(name), "front", animation, tick, variants).unwrap()
+}
+/// What a view shows each tick, as (animation, tick), with each request made
+/// as (tick, animation) before its tick is drawn.
+fn play(s: &Sprite, view: &str, requests: &[(u64, &str)], ticks: usize) -> Vec<(String, u32)> {
+    let mut player = Player::new(s.view(view).unwrap());
+    let mut shown = Vec::new();
+    for t in 0..ticks as u64 {
+        for (_, id) in requests.iter().filter(|r| r.0 == t) {
+            player.request(s, s.animation(id).unwrap());
+        }
+        shown.push((s.animations[player.current].id.clone(), player.tick));
+        player.advance(s);
+    }
+    shown
 }
 
 const MARK: [&str; 6] = ["1111.", "1....", "122..", "1....", "1..3.", "1..44"];
@@ -59,6 +75,22 @@ fn every_valid_file_draws_its_expected_pictures() {
         }
     }
     assert!(frames >= 70);
+}
+
+#[test]
+fn every_valid_file_plays_as_listed() {
+    let mut plays = 0;
+    for case in manifest()["valid"].as_array().unwrap() {
+        let file = case["file"].as_str().unwrap();
+        let sprite = binary::read(&std::fs::read(root().join(file)).unwrap()).unwrap();
+        for p in case["playing"].as_array().unwrap() {
+            let requests: Vec<(u64, &str)> = p["requests"].as_array().unwrap().iter().map(|r| (r["tick"].as_u64().unwrap(), r["animation"].as_str().unwrap())).collect();
+            let want: Vec<(String, u32)> = p["shown"].as_array().unwrap().iter().map(|s| (s[0].as_str().unwrap().to_owned(), s[1].as_u64().unwrap() as u32)).collect();
+            assert_eq!(play(&sprite, p["view"].as_str().unwrap(), &requests, want.len()), want, "{file}: {}", p["about"]);
+            plays += 1;
+        }
+    }
+    assert!(plays >= 6);
 }
 
 #[test]
@@ -106,13 +138,25 @@ fn quarter_turns_and_mirrors_move_whole_pixels() {
 }
 
 #[test]
-fn loops_wrap_and_other_animations_hold() {
-    let at = |animation, tick| draw("looping-and-holding", animation, tick, &[]);
-    assert!(at("main", 0.0) == expected(&NORMAL, |u, v| (u - 8, v)), "first key holds before its tick");
-    assert!(at("main", 8.0) == at("main", 0.0));
-    assert!(at("main", 21.0) == expected(&NORMAL, |u, v| (u - 5, v)), "tick 21 wraps to 5");
-    assert!(at("once", 8.0) == at("once", 7.0) && at("once", 500.0) == at("once", 7.0));
-    assert!(at("once", 7.0) == expected(&NORMAL, |u, v| (u - 3, v)), "moving toward a key past the end");
+fn the_first_key_holds_before_its_tick_and_a_key_past_the_end_still_pulls() {
+    let at = |tick| draw("first-and-last-keys", "main", tick, &[]);
+    assert!(at(0.0) == expected(&NORMAL, |u, v| (u - 8, v)), "the first key holds before its tick");
+    assert!(at(2.0) == at(0.0));
+    assert!(at(7.0) == expected(&NORMAL, |u, v| (u - 3, v)), "moving toward a key past the end");
+}
+
+#[test]
+fn a_loop_repeats_until_let_go_then_the_motion_finishes_its_lap_and_plays_its_way_out() {
+    let s = open("playing-animations");
+    let named = |list: &[(&str, u32)]| list.iter().map(|&(a, t)| (a.to_owned(), t)).collect::<Vec<_>>();
+    // Falls asleep (ticks 0 and 1) and breathes (2 to 4). Let go while tick 3
+    // shows, it finishes that lap and wakes up (5 and 6). Attack plays once,
+    // and then the base starts over.
+    let sleep = [("sleep", 0), ("sleep", 1), ("sleep", 2), ("sleep", 3), ("sleep", 4), ("sleep", 2), ("sleep", 3), ("sleep", 4), ("sleep", 5), ("sleep", 6)];
+    let then = [("attack", 0), ("attack", 1), ("attack", 2), ("idle", 0), ("idle", 1)];
+    assert_eq!(play(&s, "front", &[(0, "sleep"), (6, "attack")], 15), named(&[&sleep[..], &then[..]].concat()));
+    let motion = s.animations[s.animation("sleep").unwrap()].views[0].as_ref().unwrap();
+    assert_eq!((0..20).map_while(|t| motion.tick_after(t, Some(6))).collect::<Vec<_>>(), sleep.map(|s| s.1));
 }
 
 #[test]
@@ -127,10 +171,11 @@ fn extra_parts_show_only_when_a_look_shows_them() {
 #[test]
 fn each_view_keeps_its_own_length() {
     let s = open("two-views");
-    let back = |tick| picture_named(&s, "back", "main", tick, &[]).unwrap();
-    assert!(back(1.0) == expected(&NORMAL, |u, v| (u + 2, v)));
-    assert!(back(4.0) == back(1.0), "the back view loops every 3 ticks");
-    assert!(picture_named(&s, "front", "main", 2.0, &[]).unwrap() == expected(&NORMAL, |u, v| (u, v)), "the front view loops every tick");
+    assert!(picture_named(&s, "back", "main", 1.0, &[]).unwrap() == expected(&NORMAL, |u, v| (u + 2, v)));
+    assert!(picture_named(&s, "front", "main", 0.0, &[]).unwrap() == expected(&NORMAL, |u, v| (u, v)));
+    let motion = |view: usize| s.animations[0].views[view].as_ref().unwrap();
+    assert_eq!(motion(1).tick_after(4, None), Some(1), "the back view loops every 3 ticks");
+    assert_eq!(motion(0).tick_after(2, None), Some(0), "the front view loops every tick");
     assert!(picture_named(&s, "back", "front-only", 0.0, &[]).unwrap().pixels.iter().all(|&b| b == 0));
 }
 

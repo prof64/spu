@@ -155,14 +155,23 @@ pub struct Animation {
 pub struct Motion {
     /// In ticks, more than 0.
     pub length: u32,
-    pub looping: bool,
+    /// The ticks repeated while the motion plays; with none, it plays once.
+    pub r#loop: Option<Loop>,
     pub tracks: Vec<Track>,
+}
+
+/// Ticks `from` up to but not including `to`, repeated until the motion is
+/// let go: `0 <= from < to <= length`. The ticks before `from` are the way
+/// in, the ticks from `to` on the way out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Loop {
+    pub from: u32,
+    pub to: u32,
 }
 
 /// The eight numbers a part can animate, in file order, and the value each
 /// has when it has no keys.
-pub const PROPERTIES: [(&str, f64); 8] =
-    [("x", 0.0), ("y", 0.0), ("rotation", 0.0), ("scaleX", 1.0), ("scaleY", 1.0), ("z", 0.0), ("opacity", 1.0), ("emission", 1.0)];
+pub const PROPERTIES: [(&str, f64); 8] = [("x", 0.0), ("y", 0.0), ("rotation", 0.0), ("scaleX", 1.0), ("scaleY", 1.0), ("z", 0.0), ("opacity", 1.0), ("emission", 1.0)];
 pub const X: usize = 0;
 pub const Y: usize = 1;
 pub const ROTATION: usize = 2;
@@ -310,17 +319,25 @@ impl Sprite {
         for v in &self.variants {
             ensure!(v.palette.is_none_or(|p| (p as usize) < self.palettes.len()), "Variant {} names a palette that does not exist", v.id);
             for r in &v.replace {
-                ensure!((r.view as usize) < self.views.len() && (r.from as usize) < self.drawings.len() && (r.to as usize) < self.drawings.len(), "Variant {} replaces something that does not exist", v.id);
+                ensure!(
+                    (r.view as usize) < self.views.len() && (r.from as usize) < self.drawings.len() && (r.to as usize) < self.drawings.len(),
+                    "Variant {} replaces something that does not exist",
+                    v.id
+                );
             }
             ensure!(v.show.iter().chain(&v.hide).all(|&p| (p as usize) < self.parts.len()), "Variant {} shows or hides a part that does not exist", v.id);
         }
 
-        for a in &self.animations {
+        for (index, a) in self.animations.iter().enumerate() {
             ensure!(a.views.len() == self.views.len(), "Animation {}: one entry per view", a.id);
             for (v, motion) in a.views.iter().enumerate() {
                 let Some(m) = motion else { continue };
                 let what = format!("Animation {} in view {}", a.id, self.views[v].id);
                 ensure!(m.length > 0, "{what}: its length must be more than 0");
+                if let Some(l) = m.r#loop {
+                    ensure!(l.from < l.to && l.to <= m.length, "{what}: its loop must start before it ends, and end by the motion's length");
+                }
+                ensure!(index > 0 || m.r#loop.is_some(), "{what}: the first animation is the sprite's base, and must have a loop");
                 let shown: HashSet<u16> = self.views[v].parts.iter().map(|p| p.part).collect();
                 let mut seen = HashSet::new();
                 for t in &m.tracks {

@@ -11,7 +11,8 @@ spu info <file>
 spu validate <file>...
 spu render <file> <out.png> [--view ID] [--animation ID] [--tick N] [--variant ID]...
 spu animate <file> <out.png> [--view ID] [--animation ID] [--variant ID]... [--step N]
-        a looping animated PNG, drawn every N ticks";
+        an animated PNG that plays the animation through once (its way in, one lap
+        of its loop, its way out) and starts again, drawn every N ticks";
 
 fn open(path: &str) -> Result<Sprite> {
     binary::read(&std::fs::read(path).with_context(|| format!("Cannot read {path}"))?).with_context(|| path.to_owned())
@@ -37,7 +38,8 @@ fn main() -> Result<()> {
                 println!("view {} ({}): {} parts, {} drawings, sheet {}x{}{}", v.id, v.name, v.parts.len(), drawings, v.color.width, v.color.height, if v.light.is_some() { ", lit" } else { "" });
                 for a in &s.animations {
                     if let Some(m) = &a.views[i] {
-                        println!("  animation {} ({}): {} ticks{}", a.id, a.name, m.length, if m.looping { ", loops" } else { "" });
+                        let repeat = m.r#loop.map_or(String::new(), |l| format!(", loop from {} to {}", l.from, l.to));
+                        println!("  animation {} ({}): {} ticks{repeat}", a.id, a.name, m.length);
                     }
                 }
             }
@@ -84,12 +86,14 @@ fn main() -> Result<()> {
                 return Ok(());
             }
             let motion = s.animations[animation].views[view].as_ref().context("This view does not have that animation")?;
+            // Played through once: let go at its first tick, a motion plays
+            // its way in, one lap of its loop and its way out.
+            let ticks: Vec<u32> = (0..).map_while(|played| motion.tick_after(played, Some(0))).take(6000).collect();
             // One frame per run of identical ticks.
             let mut frames: Vec<(Frame, u16)> = Vec::new();
-            let length = motion.length.clamp(1, 6000);
-            for tick in (0..length).step_by(step.into()) {
-                let shown = (length - tick).min(step.into()) as u16;
-                let frame = picture(&s, view, animation, f64::from(tick), &variants);
+            for run in ticks.chunks(step.into()) {
+                let shown = run.len() as u16;
+                let frame = picture(&s, view, animation, f64::from(run[0]), &variants);
                 match frames.last_mut() {
                     Some((last, ticks)) if *last == frame && *ticks < u16::MAX - shown => *ticks += shown,
                     _ => frames.push((frame, shown)),

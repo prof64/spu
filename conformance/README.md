@@ -6,14 +6,20 @@ conforms when it:
 1. **opens every file in `valid/`** and, for each frame listed in
    `manifest.json`, draws a picture identical to the PNG in `expected/`
    (same size, every pixel's RGBA equal);
-2. **refuses every file in `invalid/`**;
-3. **keeps what it does not understand**: after opening and saving
+2. **plays them as listed**: for each entry in a file's `playing` list, it
+   shows the listed animation and tick at every tick of play, starting from
+   the base at tick 0, while the listed requests come in;
+3. **refuses every file in `invalid/`**;
+4. **keeps what it does not understand**: after opening and saving
    `valid/unknown-fields.spu`, the chunk it does not know and the extras are
    still there, and the saved file is byte for byte the one it opened.
 
 `manifest.json` lists each file with a sentence saying what it demonstrates
-or why it is invalid. Each frame names a view, an animation, a tick and the
-active looks, in order.
+or why it is invalid. Each frame names a view, an animation, a tick of its
+motion and the active looks, in order. Each `playing` entry names a view, the
+requests made in it (each made at the start of its tick, before that tick is
+shown) and what the view shows at each tick from 0, as an animation and one
+of its ticks.
 
 ```sh
 cargo test --test conformance      # this repository's implementation
@@ -21,5 +27,5 @@ cargo run --bin spu-make-conformance   # regenerate the suite (output is reprodu
 ```
 
 The art is a made-up 5×6 mark; nothing here comes from a game. The expected
-pictures are drawn by the reference library, and several are also checked
-from first principles in `tests/conformance.rs`.
+pictures and playing orders are made by the reference library, and several
+are also checked from first principles in `tests/conformance.rs`.

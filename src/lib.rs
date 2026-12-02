@@ -6,7 +6,9 @@
 //!
 //! - [`sprite`]: what a sprite holds, and the rules a file must keep.
 //! - [`binary`]: reading and writing `.spu` files.
+//! - [`play`]: which tick of which animation a sprite shows as it plays.
 //! - [`picture`]: the exact lighting-free picture of a sprite at a tick.
 pub mod binary;
 pub mod picture;
+pub mod play;
 pub mod sprite;

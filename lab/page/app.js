@@ -68,7 +68,7 @@ async function load(sp){
   sp.ready = true; return sp;
 }
 // a view plays one of its animations at a time
-function useAnim(v, i){ const an = v.anims[i]; Object.assign(v, { animIndex: i, buf: an.buf, starts: an.starts, offsets: an.offsets, length: an.length, keys: an.keys }); }
+function useAnim(v, i){ const an = v.anims[i]; Object.assign(v, { animIndex: i, buf: an.buf, starts: an.starts, offsets: an.offsets, length: an.length, loop: an.loop, keys: an.keys }); }
 function syncAnim(){ const v = current(); if(!v.anims) return; const i = v.anims.findIndex((an) => an.id === S.animId); useAnim(v, i < 0 ? 0 : i); }
 // the palette in use: a base one chosen by a look, or its shiny twin
 function palId(v){
