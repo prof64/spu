@@ -47,7 +47,8 @@ SPRITE  (one .spu file)
 │   ├─ Color sheet    per pixel: color number · opacity
 │   ├─ Light sheet    per pixel: facing x · facing y · material number · glow
 │   └─ where each drawing sits on the sheets
-├─ ANIMATIONS  idle, attack, ...
+├─ ANIMATIONS  idle, attack, sleep, ...      the first is the base: it plays when nothing else does
+│   ├─ per view: length · loop (a way in, a loop, a way out) · cues (strike, release, ...)
 │   └─ per view, per part: drawing shown · position · turn · stretch
 │                          draw order · opacity · glow strength
 ├─ LOOKS       shiny, eyes closed, hat       palette · swapped drawings · shown and hidden parts

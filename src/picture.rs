@@ -15,14 +15,7 @@ pub struct Frame {
 impl Frame {
     pub fn png(&self) -> Result<Vec<u8>> {
         let mut out = Vec::new();
-        image::write_buffer_with_format(
-            &mut Cursor::new(&mut out),
-            &self.pixels,
-            self.width,
-            self.height,
-            image::ColorType::Rgba8,
-            image::ImageOutputFormat::Png,
-        )?;
+        image::write_buffer_with_format(&mut Cursor::new(&mut out), &self.pixels, self.width, self.height, image::ColorType::Rgba8, image::ImageOutputFormat::Png)?;
         Ok(out)
     }
     /// An animated PNG that loops forever. Each frame is shown for
@@ -75,11 +68,7 @@ impl Frame {
     }
     pub fn from_png(bytes: &[u8]) -> Result<Self> {
         let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)?.to_rgba8();
-        Ok(Self {
-            width: image.width(),
-            height: image.height(),
-            pixels: image.into_raw(),
-        })
+        Ok(Self { width: image.width(), height: image.height(), pixels: image.into_raw() })
     }
 }
 
@@ -104,12 +93,6 @@ pub fn image(keys: &[(u32, Option<u16>)], tick: f64) -> Option<u16> {
     keys.get(i.saturating_sub(1)).and_then(|k| k.1)
 }
 
-/// The tick an animation shows at playback tick `tick`.
-pub fn wrap(motion: &Motion, tick: f64) -> f64 {
-    let length = motion.length as f64;
-    if motion.looping { tick.rem_euclid(length) } else { tick.min(length - 1.0).max(0.0) }
-}
-
 /// One drawing placed on the canvas.
 pub struct Placed {
     /// Position in the view's list of parts.
@@ -118,28 +101,53 @@ pub struct Placed {
     pub place: Place,
     pub opacity: f32,
     pub emission: f32,
-    /// `[a, b, c, d, tx, ty]`: `x' = a·x + c·y + tx`, `y' = b·x + d·y + ty`.
+    /// Where the part is drawn.
+    pub placement: Placement,
+    /// `placement` as `[a, b, c, d, tx, ty]`: `x' = a·x + c·y + tx`,
+    /// `y' = b·x + d·y + ty`.
     pub matrix: [f64; 6],
 }
 
-/// Everything a view draws at a tick, back to front. `variants` are the
-/// active variants, applied in order.
-pub fn placed(s: &Sprite, view: usize, animation: usize, tick: f64, variants: &[usize]) -> Vec<Placed> {
-    let v = &s.views[view];
-    let Some(motion) = &s.animations[animation].views[view] else { return Vec::new() };
-    let tick = wrap(motion, tick);
-    let active: Vec<&Variant> = variants.iter().map(|&i| &s.variants[i]).collect();
-
+/// For each part in the view's list: its track in `motion`, and its final
+/// placement at `tick`, a tick of the motion (outside it, the nearest end).
+fn pose<'a>(v: &View, motion: &'a Motion, tick: f64) -> (f64, Vec<Option<&'a Track>>, Vec<Placement>) {
+    let tick = tick.min(f64::from(motion.length) - 1.0).max(0.0);
     let mut tracks: Vec<Option<&Track>> = vec![None; v.parts.len()];
     for t in &motion.tracks {
         if let Some(i) = v.parts.iter().position(|p| p.part == t.part) {
             tracks[i] = Some(t);
         }
     }
-    let local = |i: usize| -> Trs {
+    let local = |i: usize| -> Placement {
         let get = |property: usize| tracks[i].map_or(PROPERTIES[property].1, |t| number(&t.numbers[property], tick, PROPERTIES[property].1));
-        Trs { x: get(X), y: get(Y), rotation: get(ROTATION), scale_x: get(SCALE_X), scale_y: get(SCALE_Y) }
+        Placement { x: get(X), y: get(Y), rotation: get(ROTATION), scale_x: get(SCALE_X), scale_y: get(SCALE_Y) }
     };
+    let finals = (0..v.parts.len())
+        .map(|i| {
+            // Join the part to its parents, outermost first.
+            let mut chain = vec![i];
+            while let Some(parent) = v.parts[*chain.last().unwrap()].parent {
+                chain.push(parent as usize);
+            }
+            let mut world = local(*chain.last().unwrap());
+            for &c in chain.iter().rev().skip(1) {
+                world = world.then(&local(c));
+            }
+            world
+        })
+        .collect();
+    (tick, tracks, finals)
+}
+
+/// Everything a view draws at a tick, back to front. `tick` is a tick of the
+/// motion, 0 to its length − 1, and outside that the nearest end shows;
+/// [`crate::play`] says which tick shows as the sprite plays. `variants` are
+/// the active variants, applied in order.
+pub fn placed(s: &Sprite, view: usize, animation: usize, tick: f64, variants: &[usize]) -> Vec<Placed> {
+    let v = &s.views[view];
+    let Some(motion) = &s.animations[animation].views[view] else { return Vec::new() };
+    let (tick, tracks, finals) = pose(v, motion, tick);
+    let active: Vec<&Variant> = variants.iter().map(|&i| &s.variants[i]).collect();
 
     let mut list = Vec::new();
     for (i, part) in v.parts.iter().enumerate() {
@@ -170,15 +178,6 @@ pub fn placed(s: &Sprite, view: usize, animation: usize, tick: f64, variants: &[
             }
         }
         let Some(place) = s.drawings[drawing as usize].places[view] else { continue };
-        // Join the part to its parents, outermost first.
-        let mut chain = vec![i];
-        while let Some(parent) = v.parts[*chain.last().unwrap()].parent {
-            chain.push(parent as usize);
-        }
-        let mut world = local(*chain.last().unwrap());
-        for &c in chain.iter().rev().skip(1) {
-            world = world.then(&local(c));
-        }
         list.push((
             number(&track.numbers[Z], tick, 0.0),
             Placed {
@@ -187,12 +186,23 @@ pub fn placed(s: &Sprite, view: usize, animation: usize, tick: f64, variants: &[
                 place,
                 opacity: number(&track.numbers[OPACITY], tick, 1.0).clamp(0.0, 1.0) as f32,
                 emission: number(&track.numbers[EMISSION], tick, 1.0) as f32,
-                matrix: world.matrix(),
+                placement: finals[i],
+                matrix: finals[i].matrix(),
             },
         ));
     }
     list.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.part.cmp(&b.1.part)));
     list.into_iter().map(|(_, p)| p).collect()
+}
+
+/// Where `view` draws each of its parts at `tick` of `animation`, in the
+/// order the view lists them: the final placement of each part whose track
+/// shows a drawing there, whatever the looks, and `None` for the others.
+pub fn placements(s: &Sprite, view: usize, animation: usize, tick: f64) -> Vec<Option<Placement>> {
+    let v = &s.views[view];
+    let Some(motion) = &s.animations[animation].views[view] else { return vec![None; v.parts.len()] };
+    let (tick, tracks, finals) = pose(v, motion, tick);
+    tracks.iter().zip(finals).map(|(t, p)| t.and_then(|t| image(&t.image, tick)).map(|_| p)).collect()
 }
 
 /// The palette in use: the one named by the last active variant that names
@@ -201,15 +211,21 @@ pub fn palette(s: &Sprite, variants: &[usize]) -> usize {
     variants.iter().rev().find_map(|&i| s.variants[i].palette).unwrap_or(0) as usize
 }
 
-/// The picture of `view` at `tick` of `animation`: straight (not
-/// premultiplied) 8-bit RGBA the size of the canvas, transparent where
-/// nothing draws.
+/// The picture of `view` at `tick` of `animation` (a tick of the motion, as
+/// in [`placed`]): straight (not premultiplied) 8-bit RGBA the size of the
+/// canvas, transparent where nothing draws.
 pub fn picture(s: &Sprite, view: usize, animation: usize, tick: f64, variants: &[usize]) -> Frame {
+    paint(s, view, &placed(s, view, animation, tick, variants), variants)
+}
+
+/// The drawings in `list`, back to front, painted onto the canvas of `view`
+/// the way the reference picture is.
+pub fn paint(s: &Sprite, view: usize, list: &[Placed], variants: &[usize]) -> Frame {
     let v = &s.views[view];
     let colors = &s.palettes[palette(s, variants)].colors;
     let mut frame = Frame { width: v.width, height: v.height, pixels: vec![0; (v.width * v.height * 4) as usize] };
     let sheet = &v.color;
-    for p in placed(s, view, animation, tick, variants) {
+    for p in list {
         let m = p.matrix;
         let det = m[0] * m[3] - m[1] * m[2];
         if p.opacity <= 0.0 || det.abs() < 1e-12 {
@@ -262,72 +278,51 @@ pub fn picture_named(s: &Sprite, view: &str, animation: &str, tick: f64, variant
     Ok(picture(s, v, a, tick, &active))
 }
 
-/// A part's placement. Joined parts combine these, never whole matrices: a
-/// child's position goes through its parent's full placement, its rotation
-/// adds to the parent's (reversed under a mirroring parent) and its scale
-/// multiplies per axis. A part therefore never skews.
+/// A part's placement: the position of its origin, its turn in degrees
+/// (clockwise on screen) and its stretch per axis. Joined parts combine
+/// these, never whole matrices: a child's position goes through its parent's
+/// full placement, its rotation adds to the parent's (reversed under a
+/// mirroring parent) and its scale multiplies per axis. A part therefore
+/// never skews.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Trs {
-    x: f64,
-    y: f64,
-    rotation: f64,
-    scale_x: f64,
-    scale_y: f64,
+pub struct Placement {
+    pub x: f64,
+    pub y: f64,
+    pub rotation: f64,
+    pub scale_x: f64,
+    pub scale_y: f64,
 }
-impl Trs {
+impl Placement {
     /// `[a, b, c, d, tx, ty]`: `x' = a·x + c·y + tx`, `y' = b·x + d·y + ty`.
-    fn matrix(&self) -> [f64; 6] {
+    pub fn matrix(&self) -> [f64; 6] {
         let (sin, cos) = self.rotation.to_radians().sin_cos();
-        [
-            cos * self.scale_x,
-            sin * self.scale_x,
-            -sin * self.scale_y,
-            cos * self.scale_y,
-            self.x,
-            self.y,
-        ]
+        [cos * self.scale_x, sin * self.scale_x, -sin * self.scale_y, cos * self.scale_y, self.x, self.y]
     }
-    /// `local` placed under this placement as its parent. Results within
-    /// 1e-9 of a multiple of 2^-20 land exactly on it, so a joined part
-    /// draws exactly where the same numbers would put it on its own.
-    fn then(&self, local: &Trs) -> Trs {
+    /// `local` placed under this placement as its parent. Results land on
+    /// a nearby multiple of 2^-20 ([`tidy`]), so a joined part draws exactly
+    /// where the same numbers would put it on its own.
+    fn then(&self, local: &Placement) -> Placement {
         let m = self.matrix();
         let x = m[0] * local.x + m[2] * local.y + m[4];
         let y = m[1] * local.x + m[3] * local.y + m[5];
         let mirrors = (self.scale_x < 0.0) != (self.scale_y < 0.0);
-        let turn = if mirrors {
-            -local.rotation
-        } else {
-            local.rotation
-        };
-        let tidy = |v: f64| {
-            const STEP: f64 = (1u32 << 20) as f64;
-            let snapped = (v * STEP).round() / STEP;
-            if (snapped - v).abs() < 1e-9 {
-                snapped
-            } else {
-                v
-            }
-        };
-        Trs {
-            x: tidy(x),
-            y: tidy(y),
-            rotation: tidy(self.rotation + turn),
-            scale_x: tidy(self.scale_x * local.scale_x),
-            scale_y: tidy(self.scale_y * local.scale_y),
-        }
+        let turn = if mirrors { -local.rotation } else { local.rotation };
+        Placement { x: tidy(x), y: tidy(y), rotation: tidy(self.rotation + turn), scale_x: tidy(self.scale_x * local.scale_x), scale_y: tidy(self.scale_y * local.scale_y) }
     }
+}
+
+/// `v`, or the multiple of 2^-20 within 1e-9 of it.
+fn tidy(v: f64) -> f64 {
+    const STEP: f64 = (1u32 << 20) as f64;
+    let snapped = (v * STEP).round() / STEP;
+    if (snapped - v).abs() < 1e-9 { snapped } else { v }
 }
 
 /// The texel a local coordinate falls in. A sample within 1e-9 of a texel
 /// edge counts as on it, so equivalent placements pick the same texel.
 fn texel(local: f64) -> f64 {
     let edge = local.round();
-    if (local - edge).abs() < 1e-9 {
-        edge
-    } else {
-        local.floor()
-    }
+    if (local - edge).abs() < 1e-9 { edge } else { local.floor() }
 }
 
 /// Paint `color`, faded by `opacity`, over `dst`. Both are straight RGBA.

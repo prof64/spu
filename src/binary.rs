@@ -11,8 +11,9 @@ use anyhow::{Context, Result, bail, ensure};
 /// The first 8 bytes of every file. Like PNG's, they catch a file that was
 /// damaged by being handled as text.
 pub const MAGIC: [u8; 8] = [0x89, b'S', b'P', b'U', 0x0D, 0x0A, 0x1A, 0x0A];
-/// The version number in the header of every file this crate reads and writes.
-pub const VERSION: u16 = 2;
+/// The version number in the header of every file this crate reads and
+/// writes. It refuses files with any other.
+pub const VERSION: u16 = 3;
 const NONE: u16 = u16::MAX;
 
 /// CRC-32 as used by PNG and ZIP.
@@ -300,7 +301,10 @@ fn encode(s: &Sprite, compress: bool) -> Result<Vec<u8>> {
             o.u8(motion.is_some() as u8);
             let Some(m) = motion else { continue };
             o.u32(m.length);
-            o.u8(m.looping as u8);
+            // A motion with no loop stores 0 for both.
+            let Loop { from, to } = m.r#loop.unwrap_or(Loop { from: 0, to: 0 });
+            o.u32(from);
+            o.u32(to);
             o.count(m.tracks.len())?;
             for t in &m.tracks {
                 o.u16(t.part);
@@ -326,6 +330,11 @@ fn encode(s: &Sprite, compress: bool) -> Result<Vec<u8>> {
                         o.u8(k.ease as u8);
                     }
                 }
+            }
+            o.count(m.cues.len())?;
+            for c in &m.cues {
+                o.u32(c.tick);
+                o.text(&c.name)?;
             }
         }
         chunk(&mut file, b"ANIM", &o.0);
@@ -456,11 +465,7 @@ pub fn read(file: &[u8]) -> Result<Sprite> {
                 for _ in 0..counts[2] {
                     let mut d = Drawing { id: i.text()?, name: i.text()?, places: Vec::new() };
                     for _ in 0..counts[0] {
-                        d.places.push(if i.flag()? {
-                            Some(Place { x: i.u16()?, y: i.u16()?, width: i.u16()?, height: i.u16()?, offset_x: i.f32()?, offset_y: i.f32()? })
-                        } else {
-                            None
-                        });
+                        d.places.push(if i.flag()? { Some(Place { x: i.u16()?, y: i.u16()?, width: i.u16()?, height: i.u16()?, offset_x: i.f32()?, offset_y: i.f32()? }) } else { None });
                     }
                     s.drawings.push(d);
                 }
@@ -506,7 +511,10 @@ pub fn read(file: &[u8]) -> Result<Sprite> {
                         a.views.push(None);
                         continue;
                     }
-                    let mut m = Motion { length: i.u32()?, looping: i.flag()?, tracks: Vec::new() };
+                    let length = i.u32()?;
+                    let (from, to) = (i.u32()?, i.u32()?);
+                    ensure!(to > 0 || from == 0, "A motion's loop ends at tick 0, so it has none, but it starts at {from}");
+                    let mut m = Motion { length, r#loop: (to > 0).then_some(Loop { from, to }), ..Motion::default() };
                     for _ in 0..i.u16()? {
                         let mut t = Track { part: i.u16()?, ..Track::default() };
                         let n = i.u32()? as usize;
@@ -529,6 +537,9 @@ pub fn read(file: &[u8]) -> Result<Sprite> {
                             }
                         }
                         m.tracks.push(t);
+                    }
+                    for _ in 0..i.u16()? {
+                        m.cues.push(Cue { tick: i.u32()?, name: i.text()? });
                     }
                     a.views.push(Some(m));
                 }

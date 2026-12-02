@@ -48,7 +48,7 @@ const SPU = (() => {
     if(file.length < 16 || MAGIC.some((b, i) => file[i] !== b)) throw new Error('Not an SPU file');
     const head = new DataView(file.buffer, file.byteOffset, file.byteLength);
     const version = head.getUint16(8, true);
-    if(version !== 2) throw new Error(`The header's version is ${version}; this reader reads version 2`);
+    if(version !== 3) throw new Error(`The header's version is ${version}; this reader reads version 3`);
     if(head.getUint32(12, true) !== file.length) throw new Error('The file is not the length its header says');
     const s = { views: [], parts: [], drawings: [], palettes: [], materials: [], variants: [], animations: [], extras: [], bytes: file.length };
     let counts = [];
@@ -84,7 +84,7 @@ const SPU = (() => {
         const a = { id: c.text(), name: c.text(), views: [] };
         for(let v = 0; v < counts[0]; v++){
           if(!c.u8()){ a.views.push(null); continue; }
-          const m = { length: c.u32(), looping: !!c.u8(), tracks: [] };
+          const length = c.u32(), from = c.u32(), to = c.u32(), m = { length, loop: to ? { from, to } : null, tracks: [], cues: [] };    // loop to 0: no loop
           for(let n = c.u16(); n > 0; n--){
             const t = { part: c.u16(), image: [], numbers: [] }, k = c.u32(); c.align(4);
             const ticks = Array.from({ length: k }, c.u32); for(const tick of ticks) t.image.push([tick, c.index()]);
@@ -95,6 +95,7 @@ const SPU = (() => {
             }
             m.tracks.push(t);
           }
+          for(let n = c.u16(); n > 0; n--) m.cues.push({ tick: c.u32(), name: c.text() });
           a.views.push(m);
         }
         s.animations.push(a);
@@ -124,8 +125,9 @@ const SPU = (() => {
     return [m[0] * l[0] + m[2] * l[1] + m[4], m[1] * l[0] + m[3] * l[1] + m[5], p[2] + turn, p[3] * l[3], p[4] * l[4]].map(tidy);
   }
   /// Back to front: { part (position in the view's list), drawing, opacity, matrix }. No looks applied.
+  /// `tick` is a tick of the motion; outside it, the nearest end shows.
   function placed(s, view, motion, tick){
-    const v = s.views[view]; tick = motion.looping ? ((tick % motion.length) + motion.length) % motion.length : Math.max(0, Math.min(tick, motion.length - 1));
+    const v = s.views[view]; tick = Math.max(0, Math.min(tick, motion.length - 1));
     const tracks = v.parts.map((p) => motion.tracks.find((t) => t.part === p.part) || null);
     const local = (i) => [0, 1, 2, 3, 4].map((k) => tracks[i] ? number(tracks[i].numbers[k], tick, DEFAULTS[k]) : DEFAULTS[k]);
     const list = [];
@@ -190,7 +192,7 @@ const SPU = (() => {
           buf.push(list.length); for(const p of list) buf.push(p.drawing, ...p.matrix, p.part);
         }
         const keys = m.tracks.reduce((sum, t) => sum + t.image.length + t.numbers.reduce((x, k) => x + k.length, 0), 0);
-        anims.push({ id: a.id, name: a.name, length: m.length, keys, starts, offsets, buf: new Float32Array(buf) });
+        anims.push({ id: a.id, name: a.name, length: m.length, loop: m.loop, keys, starts, offsets, buf: new Float32Array(buf) });
       }
       // where the sprite stands at the first tick, for centering it
       const bbox = [1e9, 1e9, -1e9, -1e9], m0 = s.animations.map((a) => a.views[vi]).find(Boolean);

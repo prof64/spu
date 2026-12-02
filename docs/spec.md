@@ -19,6 +19,9 @@ lighting data means, and each renderer decides how to draw it.
 - Pixel art in a palette of up to 65,536 colors, with per-pixel opacity.
 - Frame-by-frame animation, cut-out animation with joined parts, and both
   mixed.
+- Animations that play once, loop, or loop between a way in and a way out;
+  cues that name their moments; and one rule for moving from one animation
+  to the next, with the parts settling at each switch.
 - Several views of one subject (front and back, eight walking directions).
 - Looks that reuse the same animation: recolors, replaced drawings, parts
   shown or hidden.
@@ -31,7 +34,8 @@ lighting data means, and each renderer decides how to draw it.
 **Out**
 
 - Mesh deformation, bones separate from parts, constraints, physics.
-- Blending between animations, state machines, events, sound.
+- Blending pictures (a switch settles where parts are, never pixels),
+  sound.
 - Full-color (non-palette) art, vector art, text, video.
 - Scenes, cameras, lights and weather. The file describes the sprite; the
   place it stands in supplies the light.
@@ -163,9 +167,23 @@ The format calls these *variants*.
 
 An animation has an id and a name, shared by every view, and for each view
 either nothing or that view's **motion**: a length in ticks (more than 0),
-whether it loops, and tracks. Each view keeps its own length, because a loop
+an optional **loop**, tracks and **cues**. A motion's ticks are numbered from
+0 to its length − 1. Each view keeps its own length and loop, because a loop
 seen from the back need not be as long as from the front. A view with no
-motion for an animation draws nothing while it plays.
+motion for an animation draws nothing for it.
+
+A loop is two ticks, `from` and `to`, with 0 ≤ `from` < `to` ≤ length. It
+repeats the ticks from `from` up to `to` − 1. The ticks before it are the
+motion's **way in**, and the ticks from `to` on are its **way out**; either
+may be empty. [Playing animations](#playing-animations) says how a loop
+plays.
+
+A cue names a moment of the motion: a tick before its length, and a name,
+such as `strike` where an Attack lands, `release` where a Special lets go,
+or `down` where a Faint hits the ground. A motion lists its cues in tick
+order. A name is not empty, and one tick may have several cues with
+different names. Which names a set of sprites uses is up to its makers;
+these are only examples.
 
 A track animates one part; a motion has at most one track per part, and only
 for parts its view shows. A track holds:
@@ -197,8 +215,72 @@ ease, with *t* the fraction of the way between the two ticks:
 | ease out | t(2 − t) |
 | ease in-out | t²(3 − 2t) |
 
-**Playback.** At playback tick *T*, a looping motion shows tick
-*T* mod length; any other shows min(*T*, length − 1).
+### Playing animations
+
+A sprite always plays one of its animations, at its ticks per second, in the
+view it is seen from. This section says which tick of which animation shows;
+the reference picture says what that tick looks like.
+
+**A motion played on its own** shows tick 0, then 1, 2 and so on. Reaching
+`to`, it goes back to `from`, lap after lap, until it is *let go*. Let go, it
+finishes the lap it is on (on its way in, that is the first lap), plays on
+from `to` to its last tick, and ends. With no loop, it plays from 0 to its
+last tick and ends, let go or not. A loop whose `to` is the length has no way
+out: let go, it ends when its lap does.
+
+**The base.** The first animation is the sprite's base: its Idle. Every
+motion it has must have a loop; a reader refuses a file whose first
+animation has a motion without one. A sprite starts on its base at tick 0.
+The base plays whenever nothing else does, and it is never let go.
+
+**Moving between animations.** A game requests the animation it wants. A
+request made while a tick shows counts from the next one.
+
+- From the base, the requested animation starts at once: the next tick
+  shown is its tick 0.
+- From any other animation, the one playing is let go, and the requested one
+  waits for it to end. If more requests come before then, the latest wins.
+- When an animation ends, the next tick shown is tick 0 of the one waiting,
+  or of the base if nothing is.
+
+In a view where an animation has no motion, it ends as soon as it starts;
+the base, which never ends, draws nothing there.
+
+This is what a renderer does unless the game says otherwise. A game may
+instead cut to an animation at once, interrupting whatever plays: the next
+tick shown is its tick 0.
+
+**Cues.** A cue is reached each time its tick shows, on every lap of a loop.
+A game times what it does (damage, the target's Hit, a beam, a sound) by
+cues rather than by the lengths of animations, which vary from sprite to
+sprite.
+
+**Settling.** At every switch, by the rule above or by a cut, the parts
+settle into the new animation over its first four ticks. On its tick *t* of
+play (0 to 3), a part that was drawn on the last tick before the switch is
+placed (*t* + 1)/4 of the way from where it was drawn then to where the new
+animation puts it: each of its final `x`, `y`, `rotation`, `scaleX` and
+`scaleY` is new + (old − new) × (3 − *t*)/4. The old rotation first moves by
+whole turns to within half a turn of the new one (exactly half a turn above
+it counts, below it does not), so the part turns the shorter way.
+On tick 3 it arrives, and from then on the new animation alone places it. A
+part not drawn before the switch starts where the new animation puts it.
+Here a part counts as drawn if its track shows a drawing, whatever the
+looks. Drawings, `z`, `opacity` and `emission` change at once, and the
+picture is painted as the reference picture is: placements settle, pixels
+never blend.
+
+Sprites made to switch cleanly start and end every animation in the pose of
+the base's tick 0, so that what settles has little way to go. This is a
+note, not a requirement.
+
+| Animation | Its loop | As it plays |
+| --- | --- | --- |
+| Idle | from 0 to its length | loops end to end; it is the base |
+| Attack | none | plays once |
+| Sleep | the breathing | falls asleep, breathes until let go, wakes up |
+| Faint | from the end of the collapse to its length | collapses, then holds until the game removes the sprite |
+| A charging move | the hold | gathers, holds until let go, releases |
 
 ### Extras
 
@@ -207,10 +289,10 @@ bytes each. Games skip them; editors keep them.
 
 ## The reference picture
 
-For a view, an animation, a tick and a list of active looks, every conforming
-renderer must be able to produce exactly this picture: straight (not
-premultiplied) 8-bit RGBA, the size of the canvas, transparent where nothing
-draws.
+For a view, an animation, one of its motion's ticks and a list of active
+looks, every conforming renderer must be able to produce exactly this
+picture: straight (not premultiplied) 8-bit RGBA, the size of the canvas,
+transparent where nothing draws.
 
 1. **Place each part.** A part's own placement is its `x`, `y`, `rotation`,
    `scaleX`, `scaleY` at the tick. A part with a parent combines with the
@@ -284,7 +366,7 @@ Everything is little-endian. A file is a header and then chunks.
 | Bytes | |
 | --- | --- |
 | 8 | `89 53 50 55 0D 0A 1A 0A` (`\x89SPU\r\n\x1a\n`). Like PNG's, these catch a file damaged by being handled as text. |
-| 2 | header version: 2 |
+| 2 | header version: 3 |
 | 2 | flags: 0 |
 | 4 | the file's total length in bytes |
 
@@ -298,8 +380,8 @@ so every chunk's data starts on an 8-byte boundary.
 | 4 | CRC-32 (as in PNG and ZIP) of the type and the stored data |
 | 4 | flags. 1: the data is stored compressed, as a zlib stream. Other bits must be 0. |
 
-A reader must refuse a file whose header, lengths, checksums or padding are
-wrong.
+A reader must refuse a file with any other header version, and one whose
+header, lengths, checksums or padding are wrong.
 
 The case of a type's first letter says what a reader does with a chunk it
 does not know:
@@ -331,7 +413,9 @@ In this order. `text` is a 2-byte length and that many bytes of UTF-8.
 The seven chunks from `HEAD` to `VARS` each appear exactly once.
 
 **`ANIM`**: id `text`, name `text`, then per view a `flag` and, if set: length
-`u32`, looping `flag`, track count `u16`, and per track:
+`u32`, loop from `u32`, loop to `u32` (both 0 when the motion has no loop),
+track count `u16`, the tracks, cue count `u16`, and per cue: tick `u32`, name
+`text`. A track is:
 
 - part `u16`;
 - image keys: count `u32`, zero bytes to a multiple of 4, the ticks (`u32`
@@ -352,10 +436,12 @@ number, glow.
 
 ### How the format grows
 
-New features are new chunks, never changes to existing ones. Something an
-older reader can safely ignore is a lowercase chunk. Something it must not
-ignore is uppercase, and older readers refuse those files cleanly. The
-header version changes only if the header or chunk framing itself changes.
+New features are new chunks where they can be. Something an older reader can
+safely ignore is a lowercase chunk. Something it must not ignore is
+uppercase, and older readers refuse those files cleanly. A change an older
+reader would misread, to the header, the chunk framing or an existing chunk,
+comes with a new header version, and readers refuse any version but their
+own.
 
 ## Limits
 
@@ -368,8 +454,9 @@ pixels a side; canvases up to 4,096 pixels a side; names up to 65,535 bytes.
 
 **Tried**
 
-- The conformance suite: 15 files that must be accepted, each with its
-  expected pictures, and 36 that must be refused.
+- The conformance suite: 17 files that must be accepted, with the pictures
+  they must draw and what they must show as their animations play, and 44
+  that must be refused.
 - The lighting design, in `lab/`, on sixteen sprites lit in six places:
   facing, material number and glow per pixel; the two dials; shades; palettes
   of up to 192 colors; soft pixels over solid ones. Light from the upper left
@@ -388,3 +475,6 @@ pixels a side; canvases up to 4,096 pixels a side; names up to 65,535 bytes.
   its painted colors do not change, so the two drift apart as it turns.
 - **How many sprites want a look the two dials cannot say** (a rainbow film,
   a glossy coat over a matte base, shine on fuzz).
+- **Playing animations in a game.** Moving between animations, cues and
+  settling are in the reference library and the conformance suite; no game
+  plays sprites by them yet.
