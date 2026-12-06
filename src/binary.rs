@@ -293,6 +293,12 @@ fn encode(s: &Sprite, compress: bool) -> Result<Vec<u8>> {
     }
     chunk(&mut file, b"VARS", &o.0);
 
+    if !s.schema.is_empty() {
+        let mut o = Out::default();
+        o.text(&s.schema)?;
+        chunk(&mut file, b"schm", &o.0);
+    }
+
     for a in &s.animations {
         let mut o = Out::default();
         o.text(&a.id)?;
@@ -565,6 +571,11 @@ pub fn read(file: &[u8]) -> Result<Sprite> {
                 ensure!(v < s.views.len() && s.views[v].light.is_none(), "A Light sheet is for a view that does not exist or already has one");
                 let (width, height, data) = unpng(i.rest(), png::ColorType::Rgba, png::BitDepth::Eight, "Light")?;
                 s.views[v].light = Some(LightSheet { width, height, data });
+            }
+            b"schm" => {
+                ensure!(s.schema.is_empty(), "A sprite names at most one schema");
+                s.schema = i.text()?;
+                ensure!(!s.schema.is_empty(), "The schema's address is empty");
             }
             b"xtra" => s.extras.push(Extra { path: i.text()?, bytes: i.rest().to_vec() }),
             _ if kind[0].is_ascii_lowercase() => {

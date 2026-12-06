@@ -30,6 +30,8 @@ lighting data means, and each renderer decides how to draw it.
   compared pixel for pixel.
 - Staying editable: a file opened and saved by any tool keeps what that tool
   does not understand.
+- Naming the schema a sprite follows: what the sprites of one game or
+  library all hold.
 
 **Out**
 
@@ -58,6 +60,8 @@ unique within their list; names are for people and may be any text.
 - **Views**: id, name, a canvas, an ordered list of the parts the view shows,
   and the view's sheets.
 - **Palettes**, **materials**, **looks** and **animations**: below.
+- **Schema**: optionally, the address of the [schema](#schemas) the sprite
+  follows.
 
 ### Views
 
@@ -287,6 +291,21 @@ note, not a requirement.
 History, provenance and original game data ride along as extras: a path and
 bytes each. Games skip them; editors keep them.
 
+### Schemas
+
+Which views a sprite has and what they are called, which animations and
+looks, and which cues are up to its makers. The sprites of one game or one
+library agree on those, and a **schema** writes the agreement down: a small
+document, published at an address, that says what every such sprite holds.
+[Schemas](schemas.md) describes the document and how a sprite is checked
+against one.
+
+A sprite may name the schema it follows, by its address. The address is
+only a name: nothing in this specification depends on it, a reader never
+fetches it, and the reference picture is the same with or without it. A
+reader accepts a sprite that does not follow the schema it names; saying
+whether it does is a checker's work.
+
 ## The reference picture
 
 For a view, an animation, one of its motion's ticks and a list of active
@@ -404,6 +423,7 @@ In this order. `text` is a 2-byte length and that many bytes of UTF-8.
 | `PALS` | colors per palette `u32`, then per palette: id `text`, name `text`, and 4 bytes per color (red, green, blue, opacity) |
 | `MATS` | per material: name `text`, finish `f32`, body `f32`, base `u16`, shade count `u16`, shades `u16` each |
 | `VARS` | per look: id `text`, name `text`, palette `index`, replacement count `u16` and per replacement view, from, to (`u16` each), then a count and list of shown parts, and a count and list of hidden parts (`u16` each) |
+| `schm` | optional, at most one: the schema's address, a `text` that is not empty |
 | `ANIM` | one chunk per animation: see below |
 | `SCOL` | one per view, in view order: view `u16`, then a PNG stream |
 | `SLIT` | one per view that has lighting: view `u16`, then a PNG stream |
@@ -454,8 +474,8 @@ pixels a side; canvases up to 4,096 pixels a side; names up to 65,535 bytes.
 
 **Tried**
 
-- The conformance suite: 17 files that must be accepted, with the pictures
-  they must draw and what they must show as their animations play, and 44
+- The conformance suite: 18 files that must be accepted, with the pictures
+  they must draw and what they must show as their animations play, and 46
   that must be refused.
 - The lighting design, in `lab/`, on sixteen sprites lit in six places:
   facing, material number and glow per pixel; the two dials; shades; palettes

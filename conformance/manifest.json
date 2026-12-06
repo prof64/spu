@@ -30,6 +30,14 @@
       "file": "invalid/unknown-required-chunk.spu"
     },
     {
+      "about": "The sprite names a schema, and the name is empty.",
+      "file": "invalid/empty-schema.spu"
+    },
+    {
+      "about": "The sprite names two schemas. It may name one.",
+      "file": "invalid/two-schemas.spu"
+    },
+    {
       "about": "The file has no list of drawings.",
       "file": "invalid/missing-chunk.spu"
     },
@@ -1158,6 +1166,20 @@
         {
           "animation": "main",
           "expected": "expected/unknown-fields/front.main.0.png",
+          "tick": 0.0,
+          "variants": [],
+          "view": "front"
+        }
+      ],
+      "playing": []
+    },
+    {
+      "about": "A sprite may name the schema it follows by its address. A reader keeps the address and never fetches it; the picture equals the 'still' case.",
+      "file": "valid/names-a-schema.spu",
+      "frames": [
+        {
+          "animation": "main",
+          "expected": "expected/names-a-schema/front.main.0.png",
           "tick": 0.0,
           "variants": [],
           "view": "front"

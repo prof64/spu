@@ -9,6 +9,8 @@ https://github.com/user-attachments/assets/69108e18-9bcb-4981-8136-95383cd1fe09
 ## What's here
 
 - **[Specification](docs/spec.md)**
+- **[Schemas](docs/schemas.md)**: what the sprites of one game or library
+  must hold, and checking a sprite against one
 - **Reference library and `spu` command** (`src/`, Rust)
 - **[Conformance suite](conformance/README.md)**
 - **[Demo](lab/README.md)**: a browser page that lights `.spu` files
@@ -29,6 +31,7 @@ https://github.com/user-attachments/assets/69108e18-9bcb-4981-8136-95383cd1fe09
 cargo build --release --bin spu
 target/release/spu info     sprite.spu                 # what is in it
 target/release/spu validate sprite.spu ...             # is it a correct file
+target/release/spu check    sprite.spu ...             # what it lacks of what its schema asks
 target/release/spu render   sprite.spu out.png --view front --animation idle --tick 0
 target/release/spu animate  sprite.spu out.png --variant shiny
 cargo test                                             # includes the conformance suite
@@ -38,7 +41,7 @@ cargo test                                             # includes the conformanc
 
 ```
 SPRITE  (one .spu file)
-├─ BASICS      name · author · version · ticks per second
+├─ BASICS      name · author · version · ticks per second · the schema it follows
 ├─ PALETTES    normal, shiny, ...            lists of colors
 ├─ MATERIALS   name · shades · finish · body
 ├─ PARTS       head, wing, hat, ...          one list for all views
