@@ -14,7 +14,9 @@ conforms when it:
 3. **refuses every file in `invalid/`**;
 4. **keeps what it does not understand**: after opening and saving
    `valid/unknown-fields.spu`, the chunk it does not know and the extras are
-   still there, and the saved file is byte for byte the one it opened.
+   still there, and the saved file is byte for byte the one it opened;
+5. **keeps the schema a sprite names**: after opening and saving
+   `valid/names-a-schema.spu`, the address is still there.
 
 `manifest.json` lists each file with a sentence saying what it demonstrates
 or why it is invalid. Each frame names a view, an animation, a tick of its

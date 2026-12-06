@@ -21,6 +21,9 @@ pub struct Sprite {
     /// The sprite's own version, from 1. Not the format version.
     pub version: u32,
     pub ticks_per_second: f32,
+    /// The address of the schema this sprite follows; empty when it names
+    /// none. Nothing in this crate fetches it: see [`crate::schema`].
+    pub schema: String,
     pub views: Vec<View>,
     pub parts: Vec<Part>,
     pub drawings: Vec<Drawing>,

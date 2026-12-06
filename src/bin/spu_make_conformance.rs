@@ -353,6 +353,16 @@ fn valid() -> Vec<Valid> {
         playing: Vec::new(),
     });
 
+    let mut s = still();
+    s.schema = "https://example.net/schemas/mark/1.json".into();
+    cases.push(Valid {
+        name: "names-a-schema",
+        about: "A sprite may name the schema it follows by its address. A reader keeps the address and never fetches it; the picture equals the 'still' case.",
+        sprite: s,
+        frames: ticks(&[0]),
+        playing: Vec::new(),
+    });
+
     let numbers: [(usize, Keys); 4] = [(X, &held(&[(0, 3.0)])), (Y, &held(&[(0, -2.0)])), (SCALE_X, &held(&[(0, 2.0)])), (SCALE_Y, &held(&[(0, 2.0)]))];
     let mut s = sprite(&[("body", "Body", None)], &[MARK_ART], vec![main_animation(1, vec![mark(&numbers)])]);
     (s.views[0].x, s.views[0].y, s.views[0].width, s.views[0].height) = (5, 0, 7, 9);
@@ -451,6 +461,22 @@ fn invalid() -> Vec<(&'static str, &'static str, Vec<u8>)> {
         let n = b.len() as u32;
         b[12..16].copy_from_slice(&n.to_le_bytes());
     };
+    // `file` with one more chunk before its last.
+    let add = |file: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]| {
+        let end = file.len() - 16;
+        let mut extra = Vec::new();
+        extra.extend(kind);
+        extra.extend((data.len() as u32).to_le_bytes());
+        extra.extend(binary::crc32(&[kind, data]).to_le_bytes());
+        extra.extend([0; 4]);
+        extra.extend(data);
+        while extra.len() % 8 != 0 {
+            extra.push(0);
+        }
+        file.splice(end..end, extra);
+        let n = file.len() as u32;
+        file[12..16].copy_from_slice(&n.to_le_bytes());
+    };
     let key = |tick, value| Key { tick, value, ease: Ease::Step };
     let lit = |s: &mut Sprite| {
         s.views[0].light = Some(light(&s.views[0].color, [128, 128, 0, 0]));
@@ -492,6 +518,13 @@ fn invalid() -> Vec<(&'static str, &'static str, Vec<u8>)> {
                 relength(b);
             }),
         ),
+        ("empty-schema", "The sprite names a schema, and the name is empty.", bytes(&|b| add(b, b"schm", &[0, 0]))),
+        ("two-schemas", "The sprite names two schemas. It may name one.", {
+            let mut b = with(&|s| s.schema = "https://example.net/schemas/mark/1.json".into());
+            let other = b"https://example.net/schemas/other/1.json";
+            add(&mut b, b"schm", &[&(other.len() as u16).to_le_bytes()[..], other].concat());
+            b
+        }),
         (
             "missing-chunk",
             "The file has no list of drawings.",

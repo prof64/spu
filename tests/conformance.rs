@@ -215,6 +215,16 @@ fn each_view_keeps_its_own_length() {
 }
 
 #[test]
+fn a_sprite_keeps_the_schema_it_names() {
+    let bytes = std::fs::read(root().join("valid/names-a-schema.spu")).unwrap();
+    let sprite = binary::read(&bytes).unwrap();
+    assert_eq!(sprite.schema, "https://example.net/schemas/mark/1.json");
+    assert_eq!(binary::write(&sprite).unwrap(), bytes);
+    assert!(draw("names-a-schema", "main", 0.0, &[]) == draw("still", "main", 0.0, &[]), "naming a schema changes no picture");
+    assert!(open("still").schema.is_empty());
+}
+
+#[test]
 fn what_a_reader_does_not_understand_survives_saving() {
     let bytes = std::fs::read(root().join("valid/unknown-fields.spu")).unwrap();
     let sprite = binary::read(&bytes).unwrap();

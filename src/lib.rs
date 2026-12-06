@@ -8,7 +8,10 @@
 //! - [`binary`]: reading and writing `.spu` files.
 //! - [`play`]: which tick of which animation a sprite shows as it plays.
 //! - [`picture`]: the exact lighting-free picture of a sprite at a tick.
+//! - [`schema`]: what a kind of sprite must hold, and checking a sprite
+//!   against it.
 pub mod binary;
 pub mod picture;
 pub mod play;
+pub mod schema;
 pub mod sprite;
